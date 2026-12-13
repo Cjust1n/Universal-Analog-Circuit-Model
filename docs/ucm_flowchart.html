@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alur UCM-Zero</title>
+<meta name="claude:search" content="Illustrated, paper-ready overview figure of UCM-Zero, a spec-aware op-amp generator that improves itself AlphaGo Zero style. A warm-start panel and a curved seven-step loop around an archive grid of specification cells, each step with a small drawing. Switch labels between Indonesian and English, click a drawing for a plain explanation, step through the loop, and copy the SVG or caption.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141a24);--ink:light-dark(#22304a,#e6ecf5);--mute:light-dark(#5a6678,#a7b2c2);--rule:light-dark(#d6dde6,#2c3646);--soft:light-dark(#f3f6f9,#1b2230);--teal:light-dark(#138a83,#4cc2b9);--gold:light-dark(#c98417,#f0b44c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16.5px/1.6 "Albert Sans",Helvetica,Arial,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(22px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1220px;margin:0 auto}
+h1{font-size:clamp(30px,4.2vw,46px);line-height:1.06;margin:0 0 12px;font-weight:800;max-width:21ch;letter-spacing:-.01em}
+.lede{margin:0;max-width:66ch;color:var(--mute);font-size:17.5px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:24px 0 14px}
+button{font:600 15px "Albert Sans",Helvetica,Arial,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:1.5px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,g.nd:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+.sep{flex:1 1 16px}
+.paper{background:#fff;border-radius:14px;padding:8px;box-shadow:0 0 0 1px var(--rule)}
+.scroll{overflow-x:auto}
+svg#fig{display:block;width:100%;min-width:760px;height:auto}
+g.nd{cursor:pointer}
+.cap{margin:14px 4px 0;font-size:15px;line-height:1.6;max-width:110ch;color:var(--mute)}
+.cap b{color:var(--ink)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:32px;margin-top:30px;align-items:start}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.box{background:var(--soft);border-radius:14px;padding:20px 22px}
+.det{margin-top:36px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 16px}
+.chips button{font-size:14px;padding:0 14px;border-width:1px}
+.chips span{font-size:13.5px;color:var(--mute);margin:0 4px 0 10px}
+.chips span:first-child{margin-left:0}
+.dbody{display:grid;grid-template-columns:190px minmax(0,1fr);gap:30px;background:var(--soft);border-radius:20px;padding:clamp(18px,3vw,30px)}
+@media(max-width:720px){.dbody{grid-template-columns:minmax(0,1fr)}.art{max-width:190px}}
+.art{background:#fff;border-radius:16px;aspect-ratio:1;display:grid;place-items:center;padding:10px}
+.art svg{width:100%;height:auto;display:block}
+.dmain .k{color:var(--teal);font-size:14.5px;font-weight:600;margin:0 0 2px}
+.dmain h2{margin:0 0 8px;font-size:clamp(24px,3vw,30px);line-height:1.15}
+.dmain>p{margin:0 0 16px;max-width:68ch}
+.dmain h3{font-size:15.5px;margin:0 0 8px}
+ol.sub{list-style:none;counter-reset:s;margin:0 0 20px;padding:0;max-width:72ch}
+ol.sub li{counter-increment:s;position:relative;padding:0 0 16px 46px}
+ol.sub li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-weight:700;font-size:14px;display:grid;place-items:center}
+ol.sub li::after{content:'';position:absolute;left:14px;top:34px;bottom:4px;width:2px;background:var(--rule)}
+ol.sub li:last-child{padding-bottom:0}
+ol.sub li:last-child::after{display:none}
+ol.sub b{display:block;line-height:1.3;margin-bottom:2px}
+.io{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px 28px;margin:0 0 18px}
+.io p{margin:0;font-size:15.5px}
+.params{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px;padding:0;list-style:none}
+.params li{background:var(--bg);border:1px solid var(--rule);border-radius:10px;padding:4px 11px;font-size:14.5px}
+.dfile{font-size:14.5px;color:var(--mute);margin:0}
+.dfile code{color:var(--ink);font-size:14px;overflow-wrap:anywhere}
+.after{margin-top:34px}
+.box h2{margin:0 0 6px;font-size:23px;line-height:1.2}
+.box p{margin:0 0 8px;max-width:62ch}
+.box .k{color:var(--teal);font-size:14.5px;font-weight:600;margin:0 0 4px}
+h2.st{font-size:23px;margin:0 0 8px}
+ol.plain{margin:0;padding-left:24px;max-width:66ch}
+ol.plain li{margin:7px 0;padding-left:4px}
+ol.plain li.on{color:var(--teal);font-weight:600}
+.note{font-size:14px;color:var(--mute);max-width:80ch}
+.ok{color:var(--teal);font-weight:600;font-size:14px;margin-left:6px}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1 id="h1"></h1>
+<p class="lede" id="lede"></p>
+<div class="bar" role="toolbar" aria-label="Pengaturan figur">
+<button id="lang-id" aria-pressed="true">Bahasa Indonesia</button>
+<button id="lang-en" aria-pressed="false">English (paper)</button>
+<span class="sep"></span>
+<button id="play"></button>
+<button id="copy-svg"></button>
+<button id="copy-cap"></button>
+<span class="ok" id="ok" aria-live="polite"></span>
+</div>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+<figure style="margin:0">
+<div class="paper scroll"><svg id="fig" viewBox="0 0 1200 620" role="img" aria-label=""></svg></div>
+<figcaption class="cap" id="cap"></figcaption>
+</figure>
+<section class="det" aria-labelledby="h-det">
+<h2 class="st" id="h-det"></h2>
+<div class="chips" id="chips"></div>
+<div class="dbody" id="explain" aria-live="polite"></div>
+</section>
+<div class="after"><h2 class="st" id="h-steps"></h2><ol class="plain" id="plain"></ol></div>
+<p class="note" id="note"></p>
+</div></main>
+
+<script>
+{
+const INK = '#22304a', TEAL = '#138a83', GOLD = '#e9a23b', GOLDL = '#fbe8c4', LINE = '#c7d1dc', PANEL = '#f3f6f9', F = 'Helvetica, Arial, sans-serif';
+const T = {
+ id: {
+  h1: 'UCM-Zero: generator op\u2011amp yang belajar dari simulasinya sendiri',
+  lede: 'Model mulai dari pengetahuan yang sudah ada, lalu berulang kali mencari rangkaian, menyimulasikannya, dan belajar dari hasilnya. Ruang spesifikasi dibagi menjadi sel, dan tujuannya mengisi setiap sel dengan cukup banyak rangkaian yang berbeda.',
+  pa: '(a) Persiapan hangat', pb: '(b) Satu iterasi belajar mandiri', key: 'Satu rangkaian, ukuran berbeda', key2: 'mengisi sel yang berbeda',
+  grid: 'Arsip sel spesifikasi', ax: 'gain', ay: 'kecepatan', model: 'Model', legD: 'rangkaian dan data', legM: 'model',
+  e: {seed: 'isi awal', init: 'bobot awal', pv: 'p, v', nm: 'model baru', lab: 'label'},
+  play: 'Putar satu iterasi', pause: 'Jeda', copySvg: 'Salin SVG', copyCap: 'Salin caption', copied: 'Tersalin', fail: 'Gagal menyalin',
+  hsteps: 'Satu iterasi dalam bahasa sehari-hari', pick: 'Klik gambar mana pun di figur',
+  note: 'Figur hanya memakai tinta biru tua, hijau toska untuk aliran model (garis putus-putus), dan emas untuk sel terisi, jadi tetap terbaca saat dicetak hitam-putih. Pakai versi English untuk paper; grid hanya menampilkan dua dari tiga sumbu (daya disembunyikan).',
+  aria: 'Gambaran UCM-Zero. Panel a: dataset op-amp di-sizing dengan tiga tujuan, GPT rangkaian dilatih menjadi spec-aware, menghasilkan model dan arsip sel. Panel b: tujuh langkah melingkari arsip: pilih sel, ubah ukuran, cari rangkaian baru, simulasi SPICE, simpan, latih ulang, pakai bila unggul.',
+  cap: '<b>Gambar 1. Gambaran UCM-Zero.</b> (a) Persiapan hangat: setiap op-amp di dataset di-sizing ulang dengan tiga tujuan (gain, kecepatan, daya), sehingga setiap topologi diberi label berupa wilayah spesifikasi yang bisa dicapainya. GPT rangkaian yang sudah dilatih (AnalogToBi) lalu dilatih menjadi spec-aware dengan label tersebut, dan titik yang sama mengisi arsip sel spesifikasi. Karena ukurannya bisa diubah, satu topologi dapat mengisi beberapa sel. (b) Satu iterasi: (1) dipilih sel kosong di tepi wilayah yang sudah terisi; (2) topologi dari sel tetangga di-sizing ulang ke arah sel itu; (3) MCTS gaya AlphaGo Zero, dipandu policy p dan value v model, mengusulkan topologi baru; (4) topologi yang lengkap di-sizing dan dinilai dengan SPICE; (5) setiap titik simulasi disimpan ke setiap sel yang dicapainya; (6) model dilatih ulang dari policy pencarian π dan hasil akhir z; (7) model baru menggantikan model lama hanya bila hasilnya pada spesifikasi uji tidak lebih buruk.'
+ },
+ en: {
+  h1: 'UCM-Zero: an op\u2011amp generator that learns from its own simulations',
+  lede: 'The model starts from existing knowledge, then repeatedly searches for circuits, simulates them and learns from the results. The specification space is split into cells, and the goal is to fill every cell with enough distinct circuits.',
+  pa: '(a) Warm start', pb: '(b) One self-improvement iteration', key: 'One circuit, different sizes', key2: 'fills different cells',
+  grid: 'Specification-cell archive', ax: 'gain', ay: 'speed', model: 'Model', legD: 'circuits and data', legM: 'model',
+  e: {seed: 'seed', init: 'init', pv: 'p, v', nm: 'new model', lab: 'labels'},
+  play: 'Play one iteration', pause: 'Pause', copySvg: 'Copy SVG', copyCap: 'Copy caption', copied: 'Copied', fail: 'Copy failed',
+  hsteps: 'One iteration in plain words', pick: 'Click any drawing in the figure',
+  note: 'The figure uses only dark-blue ink, teal for the model flow (dashed), and gold for filled cells, so it still reads in greyscale. The grid shows two of the three axes (power is hidden).',
+  aria: 'UCM-Zero overview. Panel a: dataset op-amps are sized for three goals and a circuit GPT is made spec-aware, giving the model and a cell archive. Panel b: seven steps around the archive: pick a cell, re-size, search new circuits, simulate in SPICE, store, retrain, keep if better.',
+  cap: '<b>Fig. 1. Overview of UCM-Zero.</b> (a) Warm start: every op-amp in the dataset is re-sized under three objectives (gain, speed, power), so each topology is labelled with the region of specifications it can reach. A pretrained circuit GPT (AnalogToBi) is made spec-aware on these labels, and the same points seed an archive of specification cells. Because its sizes can change, one topology can fill several cells. (b) One iteration: (1) an empty cell at the edge of the filled region is chosen; (2) topologies from neighbouring cells are re-sized toward it; (3) AlphaGo Zero-style MCTS, guided by the model’s policy p and value v, proposes new topologies; (4) each finished topology is sized and scored in SPICE; (5) every simulated point is stored in each cell it reaches; (6) the model is retrained on the search policies π and outcomes z; (7) the new model replaces the current one only if it does no worse on held-out specifications.'
+ }
+};
+// ---- drawings (each returns SVG markup around a centre) ----
+const ln = (x1, y1, x2, y2, c = INK, w = 1.6, extra = '') => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"${extra}/>`;
+const tx = (x, y, s, size, wgt, col, anchor = 'start', extra = '') => `<text x="${x}" y="${y}" font-family="${F}" font-size="${size}" font-weight="${wgt}" fill="${col}" text-anchor="${anchor}"${extra}>${esc(s)}</text>`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function opamp(cx, cy, s, fill = '#fff') {
+  return `<path d="M${cx - s} ${cy - s}L${cx + s} ${cy}L${cx - s} ${cy + s}Z" fill="${fill}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>` +
+    ln(cx - s - 9, cy - s / 2, cx - s, cy - s / 2) + ln(cx - s - 9, cy + s / 2, cx - s, cy + s / 2) + ln(cx + s, cy, cx + s + 9, cy) +
+    tx(cx - s + 3, cy - s / 2 + 4, '−', s * .55, 700, INK) + tx(cx - s + 3, cy + s / 2 + 4, '+', s * .55, 700, INK);
+}
+const icons = {
+  target: (x, y) => { let o = ''; for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) o += `<rect x="${x - 21 + i * 14}" y="${y - 14 + j * 14}" width="14" height="14" fill="${i === 2 && j === 0 ? '#fff' : (i + j) % 2 ? GOLDL : GOLD}" stroke="${INK}" stroke-width="1"/>`;
+    return o + `<circle cx="${x + 14}" cy="${y - 7}" r="11" fill="none" stroke="${TEAL}" stroke-width="2"/>` + ln(x + 14, y - 22, x + 14, y + 8, TEAL, 1.6) + ln(x - 1, y - 7, x + 29, y - 7, TEAL, 1.6); },
+  mos: (x, y) => ln(x - 18, y, x - 6, y) + ln(x - 6, y - 12, x - 6, y + 12, INK, 2) + ln(x - 1, y - 14, x - 1, y + 14, INK, 2.4) +
+    ln(x - 1, y - 9, x + 12, y - 9) + ln(x + 12, y - 9, x + 12, y - 20) + ln(x - 1, y + 9, x + 12, y + 9) + ln(x + 12, y + 9, x + 12, y + 20) +
+    `<path d="M${x + 18} ${y - 12}L${x + 26} ${y - 12}M${x + 22} ${y - 16}L${x + 22} ${y - 8}" stroke="${GOLD}" stroke-width="2.2" stroke-linecap="round"/>` +
+    `<path d="M${x + 18} ${y + 10}L${x + 26} ${y + 10}" stroke="${GOLD}" stroke-width="2.2" stroke-linecap="round"/>`,
+  tree: (x, y) => { const P = [[x, y - 16], [x - 18, y], [x, y], [x + 18, y], [x - 4, y + 16], [x + 8, y + 16]];
+    const L = [[0, 1, INK], [0, 2, TEAL], [0, 3, INK], [2, 4, INK], [2, 5, TEAL]];
+    return L.map(([a, b, c]) => ln(...P[a], ...P[b], c, c === TEAL ? 2.4 : 1.3)).join('') + P.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="${i ? 4 : 5}" fill="${[0, 2, 5].includes(i) ? TEAL : '#fff'}" stroke="${[0, 2, 5].includes(i) ? TEAL : INK}" stroke-width="1.4"/>`).join(''); },
+  wave: (x, y) => ln(x - 24, y - 18, x - 24, y + 16) + ln(x - 24, y + 16, x + 26, y + 16) +
+    `<path d="M${x - 22} ${y - 12}C${x - 4} ${y - 12} ${x - 2} ${y - 11} ${x + 4} ${y - 4}S${x + 14} ${y + 12} ${x + 24} ${y + 13}" fill="none" stroke="${TEAL}" stroke-width="2.2" stroke-linecap="round"/>` +
+    ln(x + 2, y - 18, x + 2, y + 16, GOLD, 1.4, ' stroke-dasharray="3 3"'),
+  store: (x, y) => { let o = ''; for (let i = 0; i < 3; i++) o += `<rect x="${x - 21 + i * 14}" y="${y + 2}" width="14" height="14" fill="${i === 1 ? GOLD : GOLDL}" stroke="${INK}" stroke-width="1"/>`;
+    return o + `<circle cx="${x - 14}" cy="${y + 9}" r="3" fill="${INK}"/><circle cx="${x + 14}" cy="${y + 9}" r="3" fill="${INK}"/>` +
+      `<path d="M${x} ${y - 20}L${x} ${y - 4}M${x - 6} ${y - 10}L${x} ${y - 3}L${x + 6} ${y - 10}" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`; },
+  net: (x, y, s = 1) => { const L = [[-20, [-12, 0, 12]], [0, [-16, -5, 5, 16]], [20, [-6, 6]]].map(([dx, ys]) => ys.map(dy => [x + dx * s, y + dy * s]));
+    let o = ''; for (let k = 0; k < 2; k++) for (const a of L[k]) for (const b of L[k + 1]) o += ln(...a, ...b, LINE, 1);
+    return o + L.flat().map(([a, b], i) => `<circle cx="${a}" cy="${b}" r="${3.6 * s}" fill="${i > 6 ? TEAL : '#fff'}" stroke="${TEAL}" stroke-width="1.5"/>`).join(''); },
+  retrain: (x, y) => icons.net(x, y, .8) + `<path d="M${x - 24} ${y + 14}A26 22 0 0 0 ${x + 24} ${y + 14}" fill="none" stroke="${TEAL}" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mt)"/>`,
+  check: (x, y) => `<path d="M${x} ${y - 20}L${x + 17} ${y - 13}L${x + 15} ${y + 5}Q${x + 11} ${y + 15} ${x} ${y + 20}Q${x - 11} ${y + 15} ${x - 15} ${y + 5}L${x - 17} ${y - 13}Z" fill="#e3f3f1" stroke="${TEAL}" stroke-width="1.8" stroke-linejoin="round"/>` +
+    `<path d="M${x - 8} ${y}L${x - 2} ${y + 7}L${x + 9} ${y - 7}" fill="none" stroke="${TEAL}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+  stack: (x, y) => [2, 1, 0].map(k => `<rect x="${x - 34 + k * 7}" y="${y - 22 + k * -6}" width="56" height="40" rx="5" fill="#fff" stroke="${INK}" stroke-width="1.3"/>`).join('') + opamp(x + 9, y - 14, 10),
+  sliders: (x, y) => [[-14, .8, GOLD], [0, .35, TEAL], [14, .6, INK]].map(([dy, p, c]) => ln(x - 34, y + dy, x + 34, y + dy, LINE, 3) + ln(x - 34, y + dy, x - 34 + 68 * p, y + dy, c, 3) + `<circle cx="${x - 34 + 68 * p}" cy="${y + dy}" r="5.5" fill="#fff" stroke="${c}" stroke-width="2.2"/>`).join(''),
+  tokens: (x, y) => ['CKT', 'M1', 'D', 'NET'].map((s, i) => `<rect x="${x - 50 + i * 26}" y="${y - 9 + (i % 2) * 4}" width="23" height="17" rx="4" fill="${i === 0 ? INK : '#fff'}" stroke="${INK}" stroke-width="1.2"/>` + tx(x - 38.5 + i * 26, y + 3 + (i % 2) * 4, s, 8, 700, i === 0 ? '#fff' : INK, 'middle')).join(''),
+  link: (x, y) => [[-14, 1], [-4, .6], [6, .85]].map(([dx, h]) => `<rect x="${x - 34 + dx + 14}" y="${y + 12 - 26 * h}" width="7" height="${26 * h}" rx="1.5" fill="${GOLD}"/>`).join('') +
+    `<path d="M${x - 4} ${y - 2}L${x + 10} ${y - 2}M${x + 6} ${y - 6}L${x + 10} ${y - 2}L${x + 6} ${y + 2}M${x - 4} ${y + 6}L${x + 10} ${y + 6}M${x} ${y + 2}L${x - 4} ${y + 6}L${x} ${y + 10}" fill="none" stroke="${TEAL}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>` + opamp(x + 28, y + 2, 10),
+};
+// ---- layout ----
+const CX = 850, CY = 330, RX = 262, RY = 226, CW = 150, CH = 96;
+const STEPS = [
+ {id:'pick', ic:'target', id_:['Pilih sel target','sel kosong di tepi'], en:['Pick a target cell','empty, at the edge'],
+  xid:'Pilih sel yang belum penuh, terutama yang bersebelahan dengan sel terisi, supaya wilayah yang dikuasai model meluas sedikit demi sedikit.', xen:'Pick a cell that is not yet full, mostly next to filled cells, so the covered region grows step by step.'},
+ {id:'resize', ic:'mos', id_:['Ubah ukuran','rangkaian tetangga'], en:['Re-size','neighbouring circuits'],
+  xid:'Coba cara murah dulu: ambil rangkaian dari sel tetangga dan ubah ukuran transistornya (W/L) agar masuk ke sel target, tanpa mencari topologi baru.', xen:'Try the cheap way first: take circuits from neighbouring cells and change their transistor sizes (W/L) to reach the target cell, with no new topology.'},
+ {id:'search', ic:'tree', m:1, id_:['Cari rangkaian baru','MCTS ala AlphaGo Zero'], en:['Search new circuits','AlphaGo Zero MCTS'],
+  xid:'Susun topologi baru token demi token dengan pohon pencarian (MCTS). Model menunjuk langkah yang menjanjikan (p) dan memperkirakan hasil akhirnya (v), sehingga simulasi tidak terbuang untuk calon yang buruk.', xen:'Build new topologies token by token with a search tree (MCTS). The model points to promising steps (p) and estimates the final outcome (v), so simulations are not wasted on poor candidates.'},
+ {id:'spice', ic:'wave', id_:['Simulasi SPICE','sizing lalu skor'], en:['Simulate in SPICE','size, then score'],
+  xid:'Rangkaian yang sudah lengkap di-sizing otomatis dan disimulasikan di SPICE, lalu diberi skor: seberapa dekat ia ke spesifikasi target.', xen:'A finished circuit is sized automatically and simulated in SPICE, then scored on how close it gets to the target specification.'},
+ {id:'store', ic:'store', id_:['Simpan ke arsip','ke semua sel yang dicapai'], en:['Store in archive','in every cell it reaches'],
+  xid:'Setiap simulasi, dari langkah 2 maupun 4, disimpan ke semua sel yang dicapai titiknya. Satu rangkaian dengan ukuran berbeda bisa mengisi beberapa sel, dan sel yang padat dipecah menjadi lebih kecil.', xen:'Every simulation, from step 2 or 4, is stored in each cell its point reaches. One circuit with different sizes can fill several cells, and crowded cells split into smaller ones.'},
+ {id:'retrain', ic:'retrain', m:1, id_:['Latih ulang','tiru π, tebak z'], en:['Retrain','imitate π, predict z'],
+  xid:'Model belajar dari pencarian: meniru langkah yang paling sering dipilih MCTS (π) dan menebak skor akhir yang benar-benar didapat (z). Ia juga belajar bahwa satu rangkaian cocok untuk semua sel yang dicapainya.', xen:'The model learns from the search: it imitates the steps MCTS chose most (π) and predicts the final score actually reached (z). It also learns that a circuit suits every cell it reaches.'},
+ {id:'gate', ic:'check', m:1, id_:['Pakai bila unggul','diuji di spec baru'], en:['Keep if better','on held-out specs'],
+  xid:'Model baru hanya dipakai bila pada spesifikasi uji ia lulus setidaknya sama banyak dengan model lama dan tidak lebih boros simulasi. Kalau tidak, model lama tetap dipakai.', xen:'The new model is used only if, on test specifications, it passes at least as many as the old one without needing more simulations. Otherwise the old model stays.'},
+].map((s, i) => { const a = (-90 + i * 360 / 7) * Math.PI / 180; return {...s, n: i + 1, a, x: CX + RX * Math.cos(a), y: CY + RY * Math.sin(a)}; });
+const WARM = [
+ {id:'data', ic:'stack', x:122, y:120, id_:['Dataset op-amp','438 rangkaian'], en:['Op-amp dataset','438 circuits'],
+  xid:'Kumpulan 438 op-amp yang sudah pernah disimulasikan. Inilah pengetahuan awal model.', xen:'438 op-amps that were already simulated: the model’s starting knowledge.'},
+ {id:'sizing', ic:'sliders', x:348, y:120, id_:['Sizing 3 tujuan','gain, kecepatan, daya'], en:['3-goal sizing','gain, speed, power'],
+  xid:'Ukuran transistor setiap rangkaian dioptimasi ulang tiga kali: untuk gain besar, untuk kecepatan, dan untuk daya kecil. Hasilnya bukan satu angka, melainkan rentang performa yang bisa dicapai rangkaian itu.', xen:'Each circuit’s transistor sizes are optimised three times: for gain, for speed, for low power. The result is the range of performance it can reach, not one number.'},
+ {id:'gpt', ic:'tokens', x:122, y:292, id_:['GPT rangkaian','AnalogToBi'], en:['Circuit GPT','AnalogToBi'],
+  xid:'Model bahasa yang sudah paham “tata bahasa” rangkaian (device, pin, net) tetapi belum tahu spesifikasi. Bobotnya menjadi titik awal.', xen:'A language model that already knows the “grammar” of circuits (devices, pins, nets) but not specifications. Its weights are the starting point.'},
+ {id:'pre', ic:'link', x:348, y:292, id_:['Pelatihan spec','spec ↔ rangkaian'], en:['Spec pretraining','spec ↔ circuit'],
+  xid:'Model diajari menghubungkan spesifikasi dengan rangkaian: diberi spec, ia menebak rangkaian yang bisa memenuhinya dan seberapa bagus hasil akhirnya.', xen:'The model learns to link specifications and circuits: given a spec it proposes circuits that can meet it and predicts how good the result will be.'},
+];
+const EXTRA = {
+ grid: {id_:'Arsip sel spesifikasi', en:'Specification-cell archive',
+  xid:'Ruang spesifikasi (gain × kecepatan × daya) dibagi menjadi kotak-kotak (sel). Emas tua berarti sel sudah penuh, emas muda berarti baru terisi sebagian, putih berarti masih kosong. Titik-titik yang dihubungkan garis adalah satu rangkaian yang sama dengan ukuran berbeda.', xen:'The specification space (gain × speed × power) is split into cells. Dark gold means full, light gold partly filled, white still empty. Dots joined by a line are one circuit at different sizes.'},
+ model: {id_:'Model policy-value', en:'Policy-value model',
+  xid:'Satu jaringan yang, untuk rangkaian setengah jadi dan spesifikasi target, memberi dua jawaban: langkah berikutnya yang layak dicoba (p) dan perkiraan skor akhir (v).', xen:'One network that, for a half-built circuit and a target specification, gives two answers: which next step is worth trying (p) and the expected final score (v).'},
+ key: {id_:'Satu rangkaian, banyak sel', en:'One circuit, many cells',
+  xid:'Topologi yang sama dengan ukuran transistor berbeda menghasilkan performa berbeda, jadi mendarat di sel yang berbeda. Inilah alasan satu rangkaian bisa mengisi beberapa cluster sekaligus.', xen:'The same topology with different transistor sizes performs differently, so it lands in different cells. This is why one circuit can fill several clusters at once.'},
+};
+let lang = 'id', sel = null, step = -1, timer = null;
+try { lang = localStorage.getItem('ucm-fig-lang') || 'id'; } catch (e) {}
+const rectOf = s => [s.x - CW / 2 - 8, s.y - CH / 2 - 8, s.x + CW / 2 + 8, s.y + CH / 2 + 8];
+const inside = ([x, y], r) => x > r[0] && x < r[2] && y > r[1] && y < r[3];
+function arc(i) {
+  const A = STEPS[i], B = STEPS[(i + 1) % 7], a0 = A.a, a1 = A.a + 2 * Math.PI / 7, ra = rectOf(A), rb = rectOf(B), pts = [];
+  for (let k = 0; k <= 160; k++) { const a = a0 + (a1 - a0) * k / 160, p = [CX + RX * Math.cos(a), CY + RY * Math.sin(a)]; if (!inside(p, ra) && !inside(p, rb)) pts.push(p); }
+  return 'M' + pts.map(p => p.map(v => v.toFixed(1)).join(' ')).join('L');
+}
+function card(s, title, sub, on, num) {
+  const x = s.x - CW / 2, y = s.y - CH / 2;
+  return `<g class="nd" data-id="${s.id}" tabindex="0" role="button" aria-label="${esc(title)}">
+<rect x="${x}" y="${y}" width="${CW}" height="${CH}" rx="16" fill="#ffffff" stroke="${on ? TEAL : INK}" stroke-width="${on ? 3.2 : 1.4}"/>
+${icons[s.ic](s.x, s.y - 18)}${tx(s.x, s.y + 22, title, 13.5, 700, INK, 'middle')}${tx(s.x, s.y + 38, sub, 11.5, 400, '#5a6678', 'middle')}
+${num ? `<circle cx="${x + 6}" cy="${y + 6}" r="12" fill="${s.m ? TEAL : INK}"/>${tx(x + 6, y + 10.5, String(num), 12.5, 700, '#ffffff', 'middle')}` : ''}</g>`;
+}
+function draw(selected, litArc) {
+  const t = T[lang], L = s => lang === 'en' ? s.en : s.id_;
+  let o = `<rect width="1200" height="620" fill="#ffffff"/>
+<defs><marker id="mk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${INK}"/></marker>
+<marker id="mt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${TEAL}"/></marker></defs>
+<rect x="12" y="12" width="458" height="596" rx="22" fill="${PANEL}"/>
+${tx(32, 44, t.pa, 16, 700, INK)}${tx(572, 44, t.pb, 16, 700, INK)}`;
+  // warm-start links
+  o += `<path d="M206 120L262 120" stroke="${INK}" stroke-width="1.6" fill="none" marker-end="url(#mk)"/>
+<path d="M348 172L348 238" stroke="${INK}" stroke-width="1.6" fill="none" marker-end="url(#mk)"/>${tx(356, 210, t.e.lab, 11.5, 400, '#5a6678')}
+<path d="M206 292L262 292" stroke="${TEAL}" stroke-width="1.6" stroke-dasharray="6 4" fill="none" marker-end="url(#mt)"/>`;
+  // into the loop: seed (data) and init (model)
+  o += `<path d="M432 140C500 140 520 262 600 262L740 262" stroke="${INK}" stroke-width="1.6" fill="none" marker-end="url(#mk)"/>${tx(660, 255, t.e.seed, 11.5, 400, '#5a6678', 'middle')}
+<path d="M432 300C560 300 640 318 800 318" stroke="${TEAL}" stroke-width="1.8" stroke-dasharray="6 4" fill="none" marker-end="url(#mt)"/>${tx(500, 293, t.e.init, 11.5, 400, TEAL)}`;
+  // archive grid
+  const G = {x: 742, y: 206, c: 36, n: 6};
+  const state = ['0000110', '0012210', '0122210', '1222100', '1221000', '0110000'];
+  o += tx(CX, G.y - 12, t.grid, 13, 700, INK, 'middle');
+  let g = `<g class="nd" data-id="grid" tabindex="0" role="button" aria-label="${esc(t.grid)}">`;
+  for (let r = 0; r < G.n; r++) for (let c = 0; c < G.n; c++) { const v = +state[r][c];
+    g += `<rect x="${G.x + c * G.c}" y="${G.y + r * G.c}" width="${G.c}" height="${G.c}" fill="${v === 2 ? GOLD : v === 1 ? GOLDL : '#ffffff'}" stroke="${LINE}" stroke-width="1"/>`; }
+  const pts = [[G.x + 4.5 * G.c, G.y + 1.5 * G.c], [G.x + 5.4 * G.c, G.y + 2.6 * G.c], [G.x + 4.4 * G.c, G.y + 3.5 * G.c]];
+  g += `<path d="M${pts.map(p => p.join(' ')).join('L')}" fill="none" stroke="${INK}" stroke-width="1.4" stroke-dasharray="3 3"/>` + pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="${INK}" stroke="#fff" stroke-width="1.5"/>`).join('');
+  g += tx(G.x + G.n * G.c / 2, G.y + G.n * G.c + 16, t.ax + ' →', 11.5, 400, '#5a6678', 'middle') +
+    tx(G.x - 8, G.y + G.n * G.c / 2, t.ay + ' →', 11.5, 400, '#5a6678', 'middle', ` transform="rotate(-90 ${G.x - 8} ${G.y + G.n * G.c / 2})"`);
+  g += `<rect x="${G.x}" y="${G.y}" width="${G.n * G.c}" height="${G.n * G.c}" fill="none" stroke="${selected === 'grid' ? TEAL : INK}" stroke-width="${selected === 'grid' ? 3 : 1.4}"/></g>`;
+  o += g;
+  // model badge on the grid
+  const M = [808, 318];
+  o += `<g class="nd" data-id="model" tabindex="0" role="button" aria-label="${esc(t.model)}"><circle cx="${M[0]}" cy="${M[1]}" r="42" fill="#ffffff" stroke="${TEAL}" stroke-width="${selected === 'model' ? 3.4 : 2}"/>${icons.net(M[0], M[1] - 8, .95)}${tx(M[0], M[1] + 28, 'f(s, spec)', 10.5, 700, TEAL, 'middle')}</g>`;
+  // loop arcs + radial links
+  o += STEPS.map((s, i) => `<path d="${arc(i)}" fill="none" stroke="${litArc === i ? TEAL : INK}" stroke-width="${litArc === i ? 3.2 : 1.8}" marker-end="url(#mk)"/>`).join('');
+  const P = id => STEPS.find(s => s.id === id);
+  o += `<path d="M${CX} ${G.y - 26}L${CX} ${P('pick').y + CH / 2 + 4}" stroke="${INK}" stroke-width="1.6" marker-end="url(#mk)"/>`;
+  o += `<path d="M${P('store').x + 30} ${P('store').y - CH / 2 - 2}L${G.x + 1.5 * G.c} ${G.y + G.n * G.c + 26}" stroke="${INK}" stroke-width="1.6" marker-end="url(#mk)"/>`;
+  o += `<path d="M${M[0] + 40} ${M[1] + 14}C930 360 980 380 ${P('search').x - CW / 2 - 4} ${P('search').y}" stroke="${TEAL}" stroke-width="1.8" stroke-dasharray="6 4" fill="none" marker-end="url(#mt)"/>${tx(994, 372, t.e.pv, 12, 700, TEAL, 'middle')}`;
+  o += `<path d="M${P('gate').x + CW / 2 + 2} ${P('gate').y + 22}C760 240 770 270 ${M[0] - 22} ${M[1] - 36}" stroke="${TEAL}" stroke-width="1.8" stroke-dasharray="6 4" fill="none" marker-end="url(#mt)"/>${tx(748, 228, t.e.nm, 11.5, 400, TEAL)}`;
+  // cards
+  o += WARM.map(s => card(s, ...L(s), selected === s.id)).join('');
+  o += STEPS.map(s => card(s, ...L(s), selected === s.id, s.n)).join('');
+  // key idea: one circuit, different sizes, different cells
+  const K = {x: 40, y: 392};
+  o += `<g class="nd" data-id="key" tabindex="0" role="button" aria-label="${esc(t.key)}"><rect x="${K.x - 10}" y="${K.y - 10}" width="420" height="146" rx="16" fill="#ffffff" stroke="${selected === 'key' ? TEAL : 'none'}" stroke-width="3"/>
+${tx(K.x + 6, K.y + 14, t.key, 13.5, 700, INK)}${tx(K.x + 6, K.y + 31, t.key2, 12, 400, '#5a6678')}${opamp(K.x + 52, K.y + 84, 20)}`;
+  [[.25, -28], [.75, 0], [.5, 28]].forEach(([p, dy], i) => {
+    o += ln(K.x + 104, K.y + 84 + dy, K.x + 164, K.y + 84 + dy, LINE, 3) + ln(K.x + 104, K.y + 84 + dy, K.x + 104 + 60 * p, K.y + 84 + dy, GOLD, 3) + `<circle cx="${K.x + 104 + 60 * p}" cy="${K.y + 84 + dy}" r="5" fill="#fff" stroke="${GOLD}" stroke-width="2"/>` +
+      ln(K.x + 76, K.y + 84, K.x + 98, K.y + 84 + dy, LINE, 1.2) +
+      `<path d="M${K.x + 172} ${K.y + 84 + dy}L${K.x + 250 + i * 20} ${K.y + 50 + i * 34}" stroke="${INK}" stroke-width="1.3" stroke-dasharray="3 3" fill="none" marker-end="url(#mk)"/>`;
+  });
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const hit = (r === 0 && c === 0) || (r === 1 && c === 1) || (r === 2 && c === 2);
+    o += `<rect x="${K.x + 258 + c * 30}" y="${K.y + 36 + r * 30}" width="30" height="30" fill="${hit ? GOLDL : '#fff'}" stroke="${LINE}"/>` + (hit ? `<circle cx="${K.x + 273 + c * 30}" cy="${K.y + 51 + r * 30}" r="5" fill="${INK}"/>` : ''); }
+  o += `</g>`;
+  // legend
+  o += ln(40, 580, 72, 580, INK, 1.8) + tx(80, 584, t.legD, 12, 400, INK) + ln(230, 580, 262, 580, TEAL, 1.8, ' stroke-dasharray="6 4"') + tx(270, 584, t.legM, 12, 400, TEAL) +
+    `<rect x="340" y="572" width="16" height="16" fill="${GOLD}"/>` + tx(362, 584, lang === 'en' ? 'filled cell' : 'sel terisi', 12, 400, INK);
+  const svg = document.getElementById('fig');
+  svg.innerHTML = o;
+  svg.setAttribute('aria-label', t.aria);
+}
+const D = {
+ data: {sum: 'Sumber pengetahuan awal: rangkaian op-amp yang sudah pernah dirancang dan disimulasikan, ditulis sebagai urutan token graf bipartit.',
+  sub: [['Kumpulkan rangkaian', '2165 rangkaian AnalogToBi dari semua tipe dibaca ke satu indeks; tipenya dicatat untuk embedding tipe.'],
+   ['Pilih op-amp bermetrik', '438 op-amp punya hasil simulasi lengkap (gain, UGB, PM, daya, dan lain-lain) serta ukuran transistornya.'],
+   ['Bagi latih dan validasi', 'Pembagian per rangkaian, bukan per urutan token, supaya rangkaian validasi benar-benar tidak terlihat saat latihan.'],
+   ['Beri sidik jari topologi', 'Hash Weisfeiler–Lehman dari graf membuat dua penulisan rangkaian yang sama punya kunci yang sama, untuk deduplikasi dan cek kebaruan.']],
+  inp: 'Dataset AnalogToBi dan dataset_pool.jsonl', out: 'data/circuit_index.jsonl (indeks, split, panjang)',
+  par: ['2165 rangkaian', '438 op-amp', 'split per rangkaian'], file: 'eval/build_index.py'},
+ sizing: {sum: 'Setiap op-amp diukur ulang untuk tiga tujuan berbeda, sehingga labelnya menjadi rentang performa yang bisa dicapai, bukan satu titik.',
+  sub: [['Mulai dari ukuran lama', 'Ukuran transistor dari dataset dipakai sebagai titik awal (warm start).'],
+   ['Optimasi untuk gain', 'Evolution strategy 24 simulasi: maksimalkan gain DC dengan syarat phase margin ≥ 45°.'],
+   ['Optimasi untuk kecepatan', 'Maksimalkan UGB dengan syarat PM ≥ 45° dan gain ≥ 20 dB.'],
+   ['Optimasi untuk daya', 'Tekan daya di bawah 10 µW dengan syarat yang sama.'],
+   ['Gabungkan', 'Titik lama + tiga titik baru, masing-masing dengan W/L dan arus bias, menjadi frontier rangkaian itu.']],
+  inp: 'Sekuens + ukuran dari dataset_pool', out: 'data/frontier_pool.jsonl: 4 titik per rangkaian dengan W/L',
+  par: ['24 simulasi per tujuan', '≤ 3 ngspice paralel', '88,9 menit', '≈ 5,5 simulasi/detik'], file: 'eval/build_frontier_pool.py, specs/frontier/*.json'},
+ gpt: {sum: 'Model bahasa rangkaian yang sudah dilatih sebelumnya. Ia pandai menulis rangkaian yang sah, tetapi belum tahu spesifikasi.',
+  sub: [['Rangkaian sebagai kalimat', 'Urutan device → pin → net, diawali token tipe seperti CIRCUIT_Opamp.'],
+   ['Tata bahasa 6 keadaan', 'Grammar memastikan setiap token berikutnya sah (pin cocok dengan device, net tersambung).'],
+   ['Prediksi token berikutnya', 'GPT 6 blok memberi peluang untuk setiap token.'],
+   ['Dipakai ulang', 'Bobotnya disalin ke generator G dan encoder rangkaian E_ckt di model baru; tidak dilatih ulang dari nol.']],
+  inp: 'checkpoint AnalogToBi.pth', out: 'Bobot awal G dan E_ckt',
+  par: ['11,3 M parameter', 'dimensi 384', 'kosakata 397 token', 'konteks 1024'], file: 'Models/SCM.py (from_analogtobi)'},
+ pre: {sum: 'Tahap F0: GPT diubah menjadi model yang paham spesifikasi. Rangkaian dan spec ditempatkan di ruang laten yang sama (gaya CktGen), dan model belajar menebak hasil akhir.',
+  sub: [['Ambil batch', '8 rangkaian yang punya frontier + 4 rangkaian bebas dari semua tipe.'],
+   ['Buat spec hindsight', 'Dari titik frontier rangkaian dibuat spec yang memang bisa ia penuhi; 30 % metrik dibiarkan “bebas”.'],
+   ['Encode dua sisi', 'E_ckt membaca rangkaian (30 % token ditutup, gaya UBM) → z_ckt; E_spec membaca batas spec → z_spec.'],
+   ['Hitung loss', 'Rekonstruksi rangkaian dari z_ckt dan dari z_spec, tebak token tertutup, InfoNCE + filter mask (rangkaian lain yang juga memenuhi spec bukan negatif), tebak level metrik, tebak nilai v.'],
+   ['Ulangi 6000 langkah', 'Checkpoint terakhir menjadi model awal loop (warm start).']],
+  inp: 'Indeks rangkaian, frontier pool, bobot AnalogToBi', out: 'checkpoints/scm/last.pt',
+  par: ['batch 8 + 4', 'lr 1e-4 head, 3e-5 backbone', 'τ = 0,1', 'GPU puncak 1,95 GB', '± 90 menit'], file: 'SCM_Train.py, Models/SCM.py'},
+ grid: {sum: 'Peta ruang spesifikasi. Setiap sel adalah satu “cluster” spec; loop berusaha mengisi setiap sel dengan cukup banyak topologi berbeda.',
+  sub: [['Normalisasi metrik', 'Gain, UGB, dan daya diubah ke skala 0–1 (logaritmik untuk UGB dan daya).'],
+   ['Grid awal 6 × 6 × 6', 'Batas sel mengikuti tingkat spec yang umum dipakai.'],
+   ['Masukkan titik', 'Setiap titik sizing masuk ke sel yang memuat metriknya. Per (topologi, sel) disimpan titik terbaik, W/L-nya, dan asalnya. Satu topologi bisa ada di banyak sel.'],
+   ['Pecah sel padat', 'Sel dengan ≥ 40 topologi dipecah di median sumbu terlebar, jadi jumlah cluster bertambah mengikuti data.'],
+   ['Beri status', 'Penuh (≥ 10 topologi), terbuka, tidak tercapai, atau terlewati (setelah 3 percobaan tanpa hasil).']],
+  inp: 'Titik dari frontier pool, resize, dan self-play', out: 'archive.json + frontier per sel untuk training',
+  par: ['awal 221 sel', '38 penuh', '1146 anggota ber-W/L', 'pecah di 40 topologi'], file: 'CORE_Archive.py'},
+ model: {sum: 'Satu jaringan dengan dua keluaran, seperti AlphaGo Zero: ke mana melangkah (p) dan seberapa bagus hasilnya nanti (v), untuk spec tertentu.',
+  sub: [['Baca spec', 'E_spec mengubah batas spec (fitur Fourier + MLP) menjadi z_spec.'],
+   ['Jadikan awalan', 'z_spec diubah menjadi 2 token lunak di depan urutan rangkaian.'],
+   ['Baca rangkaian setengah jadi', 'G membaca token yang sudah ditulis.'],
+   ['Dua jawaban', 'lm_head → peluang token berikutnya p (disaring grammar); value head → v antara 0 dan 1.']],
+  inp: 'Spec target + rangkaian setengah jadi s', out: 'p (policy) dan v (value)',
+  par: ['19,1 M parameter', 'satu forward untuk p dan v'], file: 'Models/SCM.py (decode, value_tok_head)'},
+ key: {sum: 'Ukuran transistor mengubah performa, jadi topologi yang sama bisa mendarat di beberapa sel spec. Arsip dan training memanfaatkan ini.',
+  sub: [['Satu topologi', 'Misalnya op-amp dua tahap dengan kompensasi Miller.'],
+   ['Banyak ukuran', 'Sizing untuk gain, kecepatan, atau daya menghasilkan W/L yang berbeda.'],
+   ['Banyak sel', 'Setiap ukuran mendarat di sel yang berbeda; semuanya disimpan.'],
+   ['Dipakai training', 'Model belajar bahwa topologi itu cocok untuk semua sel tersebut (hindsight per sel).']],
+  inp: 'Satu topologi + beberapa sizing', out: 'Keanggotaan di beberapa sel',
+  par: ['347 dari 383 topologi dataset mengisi ≥ 2 sel'], file: 'CORE_Archive.members_of, frontier_records'},
+ pick: {sum: 'Menentukan bagian peta spec yang dikejar pada iterasi ini.',
+  sub: [['Daftar sel terbuka', 'Sel yang belum penuh dan masih mungkin diisi.'],
+   ['Prioritas tepi', '60 % sel kosong yang bersebelahan dengan sel terisi, 25 % sel yang sudah berisi tapi belum penuh, 15 % acak.'],
+   ['Ubah sel jadi spec', 'Ambil tepi lemah tiap sumbu (gain ≥ batas bawah, daya ≤ batas atas), ditambah PM ≥ 45°.'],
+   ['Tulis target', 'Satu file spec per sel untuk fase berikutnya.']],
+  inp: 'Arsip', out: 'targets.json + spec per sel',
+  par: ['16 sel per iterasi'], file: 'CORE_Archive.sample_targets, spec_of'},
+ resize: {sum: 'Cara murah mengisi sel: rangkaian yang sudah dikenal diukur ulang supaya masuk ke sel target.',
+  sub: [['Pilih donor', 'Maksimal 4 topologi dari sel terisi terdekat yang belum ada di sel target.'],
+   ['Pasang tujuan', 'Spec sel target menjadi fungsi objektif sizing.'],
+   ['Sizing dari titik lama', 'Evolution strategy 48 simulasi, mulai dari W/L donor (σ = 0,1).'],
+   ['Panen semua simulasi', 'Setiap titik beserta W/L-nya dicatat untuk ingest, termasuk yang mendarat di sel lain.']],
+  inp: 'Sel target + donor dengan W/L', out: 'resize_sims.jsonl',
+  par: ['≤ 4 donor/sel', '48 simulasi/donor', '≈ 3k simulasi/iterasi'], file: 'rl/resize_phase.py'},
+ search: {sum: 'Mencari topologi baru token demi token dengan MCTS ala AlphaGo Zero, dipandu model untuk spec sel target.',
+  sub: [['Seleksi', 'Turuni pohon dengan memilih langkah berskor Q + c·P·√N / (1 + n): seimbang antara yang terbukti bagus dan yang belum dicoba.'],
+   ['Ekspansi + evaluasi', 'Di daun, model memberi p untuk langkah yang sah menurut grammar dan perkiraan v; tidak perlu simulasi.'],
+   ['Rangkaian selesai', 'Bila daunnya topologi lengkap, nilainya diambil dari SPICE (langkah 4).'],
+   ['Backup', 'Nilai dikembalikan ke semua simpul di jalur.'],
+   ['Ambil langkah', 'Setelah 48 simulasi, langkah dipilih dari π (sebanding jumlah kunjungan) dan (awalan, π) disimpan. Langkah dengan p ≥ 0,99 atau satu-satunya langkah sah diambil langsung (p-filtering).']],
+  inp: 'Model saat ini + spec sel', out: 'Topologi lengkap + contoh (awalan, π)',
+  par: ['48 simulasi/keputusan', 'c = 1,5', 'Dirichlet α 0,3, ε 0,25', 'suhu 1 → 0,1', '2 episode/spec', '≤ 256 token'], file: 'rl/az_mcts.py, rl/selfplay_phase.py'},
+ spice: {sum: 'Menilai topologi yang sudah lengkap dengan simulasi nyata. Skornya menjadi hasil akhir z untuk episode itu.',
+  sub: [['Cek kelayakan', 'ERC, aturan semantik, dan ada pasangan diferensial; yang gagal mendapat skor kecil tanpa simulasi.'],
+   ['Sizing saring', 'Evolution strategy 24 simulasi di bawah spec target.'],
+   ['Sizing lanjut', 'Kandidat yang menjanjikan diteruskan sampai 96 simulasi, mulai dari hasil saringan.'],
+   ['Beri skor', '0,3 + 0,6 × skor spec + 0,1 bila semua batas terpenuhi.'],
+   ['Hemat anggaran', 'Hasil di-cache per topologi; setelah 400 simulasi per spec, topologi baru dinilai dengan v saja.']],
+  inp: 'Topologi lengkap + spec', out: 'Skor z + setiap simulasi dengan W/L',
+  par: ['saring 24 → 96', '≤ 400 simulasi/spec', '≤ 3 ngspice', 'gf180mcu, VDD 3,3 V'], file: 'rl/terminal.py (reward terminal AnalogLite)'},
+ store: {sum: 'Semua simulasi dari iterasi ini masuk ke peta spec.',
+  sub: [['Baca hasil', 'Simulasi dari resize dan self-play.'],
+   ['Masukkan ke sel', 'Ke sel yang memuat metriknya, dengan asal “resize” atau “self-play”.'],
+   ['Catat percobaan', 'Percobaan dan jumlah simulasi per sel target, untuk status tidak tercapai/terlewati.'],
+   ['Pecah dan perbarui', 'Sel padat dipecah; status semua sel dihitung ulang.'],
+   ['Ekspor untuk training', 'Satu titik terbaik per sel untuk setiap topologi.']],
+  inp: 'sims.jsonl, resize_sims.jsonl', out: 'Arsip baru + selfplay_frontier.jsonl',
+  par: ['riwayat per iterasi: topologi baru, sel baru, spec lulus'], file: 'rl/self_play.py (ingest), CORE_Archive.add'},
+ retrain: {sum: 'Model belajar dari pencariannya sendiri, inti dari AlphaGo Zero.',
+  sub: [['Mulai dari model saat ini', 'Bukan dari nol.'],
+   ['Ambil pengalaman', 'Contoh (awalan, spec, π, z) dari 5 iterasi terakhir, maksimal 20 ribu.'],
+   ['Loss AlphaGo Zero', 'CE(p, π): tiru pilihan MCTS. MSE(v, z): tebak hasil akhir yang sebenarnya.'],
+   ['Jangan lupa yang lama', 'Loss F0 tetap dihitung pada frontier pool dan frontier arsip, termasuk hindsight ke semua sel yang dicapai topologi.'],
+   ['Hasilkan kandidat', '1000 langkah, lalu kandidat diuji di langkah 7.']],
+  inp: 'examples.jsonl + frontier pool + frontier arsip', out: 'Checkpoint kandidat',
+  par: ['1000 langkah', 'replay 5 iterasi', '≤ 20k contoh'], file: 'SCM_Train.py --az'},
+ gate: {sum: 'Penjaga mutu: model baru hanya dipakai bila tidak lebih buruk dari model lama.',
+  sub: [['Setiap 3 iterasi', 'Di iterasi lain, kandidat langsung dipakai.'],
+   ['Uji di spec baru', 'Kandidat bermain di spec held-out H01, H10, H20, H25 tanpa noise eksplorasi.'],
+   ['Ukur', 'Jumlah spec yang lulus dan rata-rata simulasi sampai lulus pertama.'],
+   ['Putuskan', 'Terima bila lulus ≥ model terbaik dan simulasi ≤ 1,1 ×.'],
+   ['Kapan berhenti', 'Semua sel yang bisa diisi sudah penuh, 3 iterasi tanpa sel penuh baru, atau 2 juta simulasi.']],
+  inp: 'Kandidat + model terbaik', out: 'Model saat ini (baru atau tetap)',
+  par: ['tiap 3 iterasi', '4 spec held-out', 'toleransi 10 %'], file: 'rl/self_play.py (gate)'},
+};
+const ORDER = [['Persiapan', 'Warm start', ['data', 'sizing', 'gpt', 'pre']], ['Bersama', 'Shared', ['grid', 'model', 'key']],
+  ['Loop', 'Loop', ['pick', 'resize', 'search', 'spice', 'store', 'retrain', 'gate']]];
+const ART = {grid: 'target', model: 'net', key: null};
+function titleOf(id) { const all = [...STEPS, ...WARM], s = all.find(x => x.id === id);
+  if (s) return (lang === 'en' ? s.en : s.id_)[0]; const e = EXTRA[id]; return lang === 'en' ? e.en : e.id_; }
+function explain() {
+  const id = sel || 'key', d = D[id], s = [...STEPS, ...WARM].find(x => x.id === id);
+  document.getElementById('chips').innerHTML = ORDER.map(([gi, ge, ids]) => `<span>${lang === 'en' ? ge : gi}</span>` +
+    ids.map(k => { const st = STEPS.find(x => x.id === k); return `<button data-k="${k}" aria-pressed="${k === id}">${st ? st.n + '. ' : ''}${esc(titleOf(k))}</button>`; }).join('')).join('');
+  const ic = s ? s.ic : ART[id];
+  const art = ic ? `<svg viewBox="-42 -36 84 72" role="img" aria-label="">${icons[ic](0, 0)}</svg>` : `<svg viewBox="-40 -34 84 68" role="img" aria-label="">${opamp(-4, 0, 22)}</svg>`;
+  const k = s && s.n ? (lang === 'en' ? `Step ${s.n} of 7` : `Langkah ${s.n} dari 7`) : s ? T[lang].pa : (lang === 'en' ? 'Used in every iteration' : 'Dipakai di setiap iterasi');
+  const L = lang === 'en' ? {how: 'How it works', inp: 'Input', out: 'Output', par: 'Key numbers', file: 'Code', note: ' · details in Indonesian'} : {how: 'Cara kerjanya', inp: 'Masukan', out: 'Keluaran', par: 'Angka kunci', file: 'Kode', note: ''};
+  document.getElementById('explain').innerHTML = `<div class="art">${art}</div><div class="dmain">
+<p class="k">${esc(k + L.note)}</p><h2>${esc(titleOf(id))}</h2><p>${esc(d.sum)}</p>
+<h3>${L.how}</h3><ol class="sub">${d.sub.map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join('')}</ol>
+<div class="io"><div><h3>${L.inp}</h3><p>${esc(d.inp)}</p></div><div><h3>${L.out}</h3><p>${esc(d.out)}</p></div></div>
+<h3>${L.par}</h3><ul class="params">${d.par.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+<p class="dfile">${L.file}: <code>${esc(d.file)}</code></p></div>`;
+  document.querySelectorAll('#plain li').forEach((li, i) => li.classList.toggle('on', !!(s && s.n === i + 1)));
+}
+document.getElementById('chips').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) { stop(); sel = b.dataset.k; step = STEPS.findIndex(x => x.id === sel); render(); } });
+function render() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  for (const k of ['h1', 'lede', 'note']) document.getElementById(k).textContent = t[k];
+  document.getElementById('h-steps').textContent = t.hsteps;
+  document.getElementById('h-det').textContent = lang === 'en' ? 'Each process in detail' : 'Detail per proses';
+  document.getElementById('cap').innerHTML = t.cap;
+  document.getElementById('copy-svg').textContent = t.copySvg;
+  document.getElementById('copy-cap').textContent = t.copyCap;
+  document.getElementById('play').textContent = timer ? t.pause : t.play;
+  document.getElementById('lang-id').setAttribute('aria-pressed', lang === 'id');
+  document.getElementById('lang-en').setAttribute('aria-pressed', lang === 'en');
+  document.getElementById('plain').innerHTML = STEPS.map(s => `<li>${esc(lang === 'en' ? s.xen : s.xid)}</li>`).join('');
+  draw(sel, step > 0 ? step - 1 : step === 0 ? 6 : undefined); explain();
+}
+function setLang(l) { lang = l; try { localStorage.setItem('ucm-fig-lang', l); } catch (e) {} render(); }
+document.getElementById('lang-id').addEventListener('click', () => setLang('id'));
+document.getElementById('lang-en').addEventListener('click', () => setLang('en'));
+const fig = document.getElementById('fig');
+function choose(id) { sel = id; const i = STEPS.findIndex(s => s.id === id); step = i; render();
+  const g = fig.querySelector(`g.nd[data-id="${id}"]`); if (g) g.focus({preventScroll: true}); }
+fig.addEventListener('click', e => { const g = e.target.closest('g.nd'); if (g) { stop(); choose(g.dataset.id); } });
+fig.addEventListener('keydown', e => { const g = e.target.closest('g.nd'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); stop(); choose(g.dataset.id); } });
+function stop() { clearInterval(timer); timer = null; document.getElementById('play').textContent = T[lang].play; }
+function next() { step = (step + 1) % 7; sel = STEPS[step].id; render(); }
+document.getElementById('play').addEventListener('click', () => {
+  if (timer) return stop();
+  if (step >= 6) step = -1;
+  next(); timer = setInterval(() => { if (step >= 6) return stop(); next(); }, 2400);
+  document.getElementById('play').textContent = T[lang].pause;
+});
+const ok = document.getElementById('ok');
+async function copy(text) { try { await navigator.clipboard.writeText(text); ok.textContent = T[lang].copied; } catch (e) { ok.textContent = T[lang].fail; } setTimeout(() => ok.textContent = '', 2500); }
+document.getElementById('copy-svg').addEventListener('click', () => {
+  draw(null);
+  const s = fig.cloneNode(true);
+  for (const a of ['id', 'role', 'aria-label']) s.removeAttribute(a);
+  s.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); s.setAttribute('width', '1200'); s.setAttribute('height', '620');
+  s.querySelectorAll('g.nd').forEach(g => { for (const a of ['tabindex', 'role', 'class', 'data-id', 'aria-label']) g.removeAttribute(a); });
+  render();
+  copy(s.outerHTML);
+});
+document.getElementById('copy-cap').addEventListener('click', () => { const d = document.createElement('div'); d.innerHTML = T[lang].cap; copy(d.textContent); });
+render();
+}
+</script>
+</body>
+</html>

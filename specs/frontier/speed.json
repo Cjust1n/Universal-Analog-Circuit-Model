@@ -1,0 +1,1 @@
+{"objectives": {"UGB": {"min": 1e7, "maximize": true}}, "gates": {"PM": {"min": 45}, "AV0_dB": {"min": 20}}}

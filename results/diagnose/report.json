@@ -1,0 +1,83 @@
+{
+  "ckpt": "/home/christopher-justin/Documents/Tugas-Akhir/Universal_Circuit_Model/checkpoints/scm/last.pt",
+  "n_val_labelled": 42,
+  "level_accuracy": {
+    "AV0_dB": {
+      "acc": 0.8571428571428571,
+      "majority": 0.5238095238095238
+    },
+    "UGB": {
+      "acc": 0.5,
+      "majority": 0.4523809523809524
+    },
+    "PM": {
+      "acc": 0.7857142857142857,
+      "majority": 0.7857142857142857
+    },
+    "CMRR": {
+      "acc": 0.47619047619047616,
+      "majority": 0.2857142857142857
+    },
+    "PSRR": {
+      "acc": 0.5476190476190477,
+      "majority": 0.2619047619047619
+    },
+    "P_DISS": {
+      "acc": 0.3333333333333333,
+      "majority": 0.2857142857142857
+    },
+    "OFFSET": {
+      "acc": 0.6428571428571429,
+      "majority": 0.5238095238095238
+    }
+  },
+  "retrieval": {
+    "precision_at_k": 0.569047619047619,
+    "base_rate": 0.37074829931972786,
+    "k": 10
+  },
+  "samples": {
+    "H01": {
+      "scm": {
+        "valid": 15,
+        "unique": 15,
+        "novel": 11,
+        "n": 20
+      },
+      "analogtobi": {
+        "valid": 12,
+        "unique": 12,
+        "novel": 9,
+        "n": 20
+      }
+    },
+    "H10": {
+      "scm": {
+        "valid": 12,
+        "unique": 11,
+        "novel": 6,
+        "n": 20
+      },
+      "analogtobi": {
+        "valid": 13,
+        "unique": 13,
+        "novel": 11,
+        "n": 20
+      }
+    },
+    "H20": {
+      "scm": {
+        "valid": 14,
+        "unique": 14,
+        "novel": 11,
+        "n": 20
+      },
+      "analogtobi": {
+        "valid": 11,
+        "unique": 11,
+        "novel": 10,
+        "n": 20
+      }
+    }
+  }
+}
