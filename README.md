@@ -1,6 +1,6 @@
 # Universal Circuit Model — SpecCircuitModel (SCM) dan UCM-Zero
 
-Generator op-amp yang memahami spesifikasi (spec-aware). Polanya mengikuti Universal Brain Model, dengan latent space spec–rangkaian ala CktGen. Folder ini hanya **membaca** `../AnalogToBi` dan `../graph-to-netlist`, tidak pernah mengubahnya (lihat `ucm_paths.py`).
+Generator op-amp yang memahami spesifikasi (spec-aware). Polanya mengikuti Universal Brain Model, dengan latent space spec–rangkaian ala CktGen. Folder ini hanya **membaca** `../AnalogToBi` dan `../graph-to-netlist`, tidak pernah mengubahnya (lihat `ucm_paths.py`). https://drive.google.com/drive/u/0/folders/1DcJYaZwtLR3O9Xjaqfv6gRK3ONgfq-ZV
 
 Encoding dipisah menjadi dua sumbu:
 1. **Cluster spec–rangkaian.** `E_spec` (batas kontinu ternormalisasi per metrik, ANY bila tidak diminta) dan `E_ckt` (sekuens bipartit) berbagi satu latent space, disejajarkan dengan InfoNCE + filter mask.
