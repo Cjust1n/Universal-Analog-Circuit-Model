@@ -54,6 +54,7 @@ def test_membership_needs_every_metric():
     assert set(cell["members"]) == {"B"}
     assert arc.add("C", "seqC", fast_good_offset, cond=C18, grow=False) == 0   # other condition
     assert arc.add("D", "seqD", pt(gbw=1e9, off=5e-4, pm=30.0), cond=C33, grow=False) == 0  # PM < 45
+    assert arc.add("E", "seqE", pt(gbw=1e9, off=5e-4, pm=95.0), cond=C33, grow=False) == 0  # PM >= 90
 
 
 def test_spec_of_cell_is_met_by_its_members():
@@ -63,7 +64,7 @@ def test_spec_of_cell_is_met_by_its_members():
         arc.add(str(id(p)), "s", p, cond=C33, grow=False)
     for c in arc.cells_of(C33):
         spec = arc.spec_of(c)
-        assert spec["condition"] == C33 and spec["PM"]["min"] >= 45
+        assert spec["condition"] == C33 and spec["PM"]["min"] >= 45 and spec["PM"]["max"] == 90
         for m in c["members"].values():
             assert st.satisfies_bounds(st.spec_to_bounds(spec), m)
         loose = arc.spec_of(c, rng, jitter=0.05)

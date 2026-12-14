@@ -37,6 +37,7 @@ import CORE_SpecTokens as st  # noqa: E402
 from CORE_Vocab import circuit_type_tokens, stoi, vocab_size  # noqa: E402  (AnalogToBi)
 
 METRICS: List[str] = list(st.EDGES)          # global metric order (ids for E_spec)
+SPEC_KEYS: List[str] = METRICS + [st.PM_MAX_KEY]  # E_spec tokens: metrics + PM upper bound
 N_LEVELS = st.MAX_LEVEL + 1                    # levels incl. ANY, padded to the largest metric
 N_FOURIER = 6                                  # sin/cos frequencies of a normalized bound
 N_COND = len(st.COND_KEYS)                     # condition features (VDD, CL, RL)
@@ -98,7 +99,7 @@ class SCM(nn.Module):
         self.mask_head = nn.Linear(n_embd, vocab_size)
         self.ckt_to_z = nn.Linear(n_embd, d_z)
         # E_spec
-        self.metric_emb = nn.Embedding(len(METRICS), spec_d)
+        self.metric_emb = nn.Embedding(len(SPEC_KEYS), spec_d)
         self.any_emb = nn.Parameter(torch.zeros(spec_d))
         self.value_mlp = nn.Sequential(nn.Linear(2 * N_FOURIER + 1, spec_d), nn.GELU(), nn.Linear(spec_d, spec_d))
         self.cond_emb = nn.Embedding(N_COND, spec_d)
@@ -154,7 +155,7 @@ class SCM(nn.Module):
         return torch.cat([x[..., None], torch.sin(ang), torch.cos(ang)], -1)
 
     def encode_spec(self, values, is_any, valid, type_ids, cond):
-        """values (B,M) normalized bounds in METRICS order (CORE_SpecTokens.normalize),
+        """values (B,M) normalized bounds in SPEC_KEYS order (CORE_SpecTokens.normalize),
         is_any (B,M) True where the metric is not requested, valid (B,M) True for metrics
         that belong to the type, cond (B,N_COND) condition features
         (CORE_SpecTokens.condition_features). Returns z_spec (B,d_z)."""
@@ -268,13 +269,16 @@ def _type_of(token_id: int) -> str:
 
 
 def bounds_tensor(bounds_list: List[Dict[str, Optional[float]]], circuit_type: str = "CIRCUIT_Opamp", device="cpu"):
-    """[{metric: raw bound or None, "condition": {...}}] -> (values (B,M) normalized,
+    """[{metric: raw bound or None, "PM_max": ..., "condition": {...}}] -> (values (B,M) normalized in SPEC_KEYS order,
     is_any (B,M), valid (B,M), cond (B,N_COND)); a missing condition is the default one."""
     allowed = set(st.TYPE_METRICS[circuit_type])
-    values = torch.tensor([[st.normalize(m, b[m]) if b.get(m) is not None else 0.0 for m in METRICS]
+    if "PM" in allowed:
+        allowed.add(st.PM_MAX_KEY)
+    scale = {k: "PM" if k == st.PM_MAX_KEY else k for k in SPEC_KEYS}  # PM_max on PM's scale
+    values = torch.tensor([[st.normalize(scale[m], b[m]) if b.get(m) is not None else 0.0 for m in SPEC_KEYS]
                            for b in bounds_list], dtype=torch.float, device=device)
-    is_any = torch.tensor([[b.get(m) is None for m in METRICS] for b in bounds_list], dtype=torch.bool, device=device)
-    valid = torch.tensor([[m in allowed for m in METRICS]] * len(bounds_list), dtype=torch.bool, device=device)
+    is_any = torch.tensor([[b.get(m) is None for m in SPEC_KEYS] for b in bounds_list], dtype=torch.bool, device=device)
+    valid = torch.tensor([[m in allowed for m in SPEC_KEYS]] * len(bounds_list), dtype=torch.bool, device=device)
     return values, is_any, valid, cond_tensor([b.get("condition") for b in bounds_list], device)
 
 

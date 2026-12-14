@@ -46,11 +46,14 @@ def test_shapes():
         zs = scm.encode_spec(vals, any_, valid, t, cond)
         zs2 = scm.encode_spec(vals, any_, valid, t, cond.flip(0))
         logits = scm.decode(idx, t, zs)
+        pv, pa, pm_, pc = bounds_tensor([{"PM": 60.0, "PM_max": 70.0}, {"PM": 60.0}])
+        zp = scm.encode_spec(pv, pa, pm_, t, pc)
     assert h.shape == (2, idx.shape[1], 384) and zc.shape == zs.shape == (2, 64)
     assert cond.shape == (2, 3) and not torch.allclose(zs, zs2)  # the condition reaches z_spec
     assert scm.bin_logits(zc, cond).shape == (2, len(METRICS), N_LEVELS)
     assert scm.value(zc, cond).shape == (2, len(METRICS))
     assert logits.shape == (2, idx.shape[1], 397)
+    assert pv.shape == (2, len(METRICS) + 1) and not torch.allclose(zp[0], zp[1])  # PM_max reaches z_spec
 
 
 if __name__ == "__main__":

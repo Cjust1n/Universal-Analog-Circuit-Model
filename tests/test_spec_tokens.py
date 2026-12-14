@@ -15,7 +15,7 @@ POINT = {"AV0_dB": 72.0, "GBW": 1.2e7, "PM": 61.0, "CMRR": 85.0, "PSRR": 55.0,
 
 def test_achieved_levels():
     assert st.metrics_to_levels(POINT) == {
-        "AV0_dB": 3, "GBW": 3, "PM": 3, "CMRR": 3, "PSRR": 1, "P_DISS": 3, "OFFSET": 2, "SR": 0, "FoM": 0}
+        "AV0_dB": 3, "GBW": 3, "PM": 2, "CMRR": 3, "PSRR": 1, "P_DISS": 3, "OFFSET": 2, "SR": 0, "FoM": 0}
 
 
 def test_missing_and_nan_are_level_zero():
@@ -89,9 +89,35 @@ def test_hindsight_bounds_are_consistent_and_monotone():
     for _ in range(500):
         b = st.sample_hindsight_bounds(frontier, rng, condition={"vdd": 5.0})
         assert st.consistent_bounds(b, frontier) and b["condition"]["vdd"] == 5.0
-        looser = {m: (v if m == "condition" else None if v is None else (v * 0.9 if st.DIRECTION[m] == "min" and v > 0 else v * 1.1 if v > 0 else v))
+        looser = {m: (v if m in st.EXTRA_KEYS else None if v is None else (v * 0.9 if st.DIRECTION[m] == "min" and v > 0 else v * 1.1 if v > 0 else v))
                   for m, v in b.items()}
         assert st.consistent_bounds(looser, frontier)
+
+
+def test_pm_window_always_applies():
+    b = st.spec_to_bounds({"AV0_dB": {"min": 60}})          # PM not requested
+    assert st.satisfies_bounds(b, POINT)
+    assert not st.satisfies_bounds(b, dict(POINT, PM=95.0))  # PM >= 90
+    assert not st.satisfies_bounds(b, dict(POINT, PM=40.0))  # PM < 45
+    rng = random.Random(3)
+    frontier = [POINT, dict(POINT, PM=120.0)]
+    for _ in range(200):
+        h = st.sample_hindsight_bounds(frontier, rng, p_any=0.9)
+        assert h["PM"] >= st.PM_MIN and st.consistent_bounds(h, frontier)
+
+
+def test_pm_upper_bound_per_spec():
+    b = st.spec_to_bounds({"PM": {"min": 55, "max": 70}})
+    assert b["PM"] == 55 and b["PM_max"] == 70
+    assert st.spec_to_bounds({"PM": {"min": 55}})["PM_max"] is None
+    assert st.satisfies_bounds(b, POINT)                      # PM 61
+    assert not st.satisfies_bounds(b, dict(POINT, PM=75.0))
+    assert not st.satisfies_bounds(b, {k: v for k, v in POINT.items() if k != "PM"})
+    rng = random.Random(4)
+    frontier = [POINT, dict(POINT, PM=80.0)]
+    tops = [st.sample_hindsight_bounds(frontier, rng)["PM_max"] for _ in range(300)]
+    assert any(t is None for t in tops) and any(t is not None for t in tops)
+    assert all(t is None or 61.0 <= t < st.PM_MAX for t in tops)
 
 
 def test_spec_to_bounds():

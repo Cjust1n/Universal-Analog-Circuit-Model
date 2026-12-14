@@ -28,7 +28,7 @@ from typing import Dict, List, Optional, Sequence
 EDGES: Dict[str, List[float]] = {
     "AV0_dB": [20, 40, 60, 80, 100],
     "GBW": [1e6, 3e6, 1e7, 3e7, 1e8],
-    "PM": [30, 45, 60, 75],
+    "PM": [45, 55, 65, 75],
     "CMRR": [40, 60, 80, 100],
     "PSRR": [40, 60, 80, 100],
     "P_DISS": [1e-2, 3e-3, 1e-3, 3e-4, 1e-4],
@@ -36,6 +36,20 @@ EDGES: Dict[str, List[float]] = {
     "SR": [1e5, 1e6, 3e6, 1e7, 3e7],
     "FoM": [10, 30, 100, 300, 1000],
 }
+# Every op-amp spec asks for 45 <= PM < 90 deg (2026-12-14): PM >= 90 is not accepted as a
+# stable design. A spec's PM bound is a lower bound >= PM_MIN; a spec may also ask for an
+# upper bound (spec {"PM": {"min": 60, "max": 75}}), kept in bounds as "PM_max" (None =
+# only the global PM < PM_MAX).
+PM_MIN, PM_MAX = 45.0, 90.0
+PM_MAX_KEY = "PM_max"
+EXTRA_KEYS = ("condition", PM_MAX_KEY)   # bounds keys that are not metrics
+
+
+def pm_ok(metrics: Dict) -> bool:
+    pm = _value("PM", metrics)
+    return pm is not None and PM_MIN <= pm < PM_MAX
+
+
 DIRECTION: Dict[str, str] = {
     "AV0_dB": "min", "GBW": "min", "PM": "min", "CMRR": "min", "PSRR": "min",
     "P_DISS": "max", "OFFSET": "max", "SR": "min", "FoM": "min",
@@ -199,12 +213,20 @@ def spec_to_bounds(spec: Dict, circuit_type: str = "CIRCUIT_Opamp") -> Dict[str,
         key = DIRECTION[metric]
         value = bound.get(key) if isinstance(bound, dict) else None
         bounds[metric] = None if value is None else (abs(value) if metric == "OFFSET" else float(value))
+    if "PM" in TYPE_METRICS[circuit_type]:
+        pm = spec.get("PM")
+        top = pm.get("max") if isinstance(pm, dict) else None
+        bounds[PM_MAX_KEY] = None if top is None or top >= PM_MAX else float(top)
     return bounds
 
 
 def satisfies_bounds(bounds: Dict[str, Optional[float]], metrics: Dict) -> bool:
+    if "PM" in bounds and not pm_ok(metrics):
+        return False
+    if bounds.get(PM_MAX_KEY) is not None and not (_value("PM", metrics) or math.inf) <= bounds[PM_MAX_KEY]:
+        return False
     for metric, b in bounds.items():
-        if b is None or metric == "condition":
+        if b is None or metric in EXTRA_KEYS:
             continue
         value = _value(metric, metrics)
         if value is None:
@@ -224,8 +246,10 @@ def sample_hindsight_bounds(frontier: Sequence[Dict], rng: random.Random, p_any:
     """A random spec the topology meets: pick a frontier point, then per metric ANY with
     probability p_any, else a bound looser than the point by a random part (up to
     max_slack) of the normalized range. Consistent by construction. frontier holds the
-    points of one condition, which goes into the bounds."""
-    point = rng.choice(list(frontier))
+    points of one condition, which goes into the bounds. Points inside the PM window are
+    preferred, and the PM bound is never below PM_MIN (never ANY)."""
+    frontier = list(frontier)
+    point = rng.choice([p for p in frontier if pm_ok(p)] or frontier)
     bounds = {"condition": {**DEFAULT_CONDITION, **(condition or {})}}
     for metric in TYPE_METRICS[circuit_type]:
         value = _value(metric, point)
@@ -237,6 +261,14 @@ def sample_hindsight_bounds(frontier: Sequence[Dict], rng: random.Random, p_any:
         b = denormalize(metric, x - slack if DIRECTION[metric] == "min" else x + slack)
         # guard against rounding at the clip edges: never stricter than the point itself
         bounds[metric] = min(b, value) if DIRECTION[metric] == "min" else max(b, value)
+    if "PM" in TYPE_METRICS[circuit_type]:
+        bounds["PM"] = max(PM_MIN, bounds["PM"] or PM_MIN)
+        # an upper PM bound with probability 1 - p_any, looser than the point's PM
+        pm = _value("PM", point)
+        bounds[PM_MAX_KEY] = None
+        if pm is not None and pm < PM_MAX and rng.random() >= p_any:
+            top = pm + rng.uniform(0.0, max_slack) * (PM_MAX - PM_MIN)
+            bounds[PM_MAX_KEY] = top if top < PM_MAX else None
     return bounds
 
 

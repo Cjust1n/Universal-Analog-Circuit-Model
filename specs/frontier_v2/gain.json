@@ -1,1 +1,1 @@
-{"objectives": {"AV0_dB": {"min": 60, "maximize": true}}, "gates": {"PM": {"min": 45}}}
+{"objectives": {"AV0_dB": {"min": 60, "maximize": true}, "PM": {"min": 45, "max": 90}}, "gates": {"PM": {"min": 45}}}

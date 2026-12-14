@@ -33,8 +33,9 @@ def test_episode_is_legal_and_finished():
     seq, examples = mcts.play(random.Random(0))
     for i in range(1, len(seq)):
         assert seq[i] in M.allowed_tokens(seq[:i], "CIRCUIT_Opamp", mcts.max_len), (i, seq[i])
-    # an untrained model may wander until max_len (reward 0); a trained one closes
-    assert seq[-1] == M.TRUNCATE or len(seq) == mcts.max_len, seq[-5:]
+    # an untrained model may wander until max_len (reward 0) or stall in the closing phase
+    # (play() stops once remaining work stops going down); a trained one closes
+    assert seq[-1] == M.TRUNCATE or len(seq) == mcts.max_len or mcts._closing(tuple(seq)), seq[-5:]
     assert examples, "no decision was searched"
     for prefix, pi in examples:
         assert abs(sum(pi.values()) - 1) < 1e-6

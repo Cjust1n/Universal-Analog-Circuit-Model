@@ -36,6 +36,17 @@ def test_bounds_to_spec():
     assert R.bounds_to_spec({"FoM": 100.0, "condition": cond}) == {"FoM": {"min": 100.0}, "condition": cond}
 
 
+def test_pm_window_added_to_every_opamp_spec():
+    assert R.prepare_spec({"AV0_dB": {"min": 60}})["PM"] == {"min": 45.0, "max": 90.0}
+    assert R.prepare_spec({"PM": {"min": 60}})["PM"] == {"min": 60, "max": 90.0}
+    assert R.reward([dict(GOOD, PM=110.0)], SPEC) < R.reward([GOOD], SPEC)
+    assert R.prepare_spec({"PM": {"min": 60, "max": 75}})["PM"] == {"min": 60, "max": 75}
+    assert R.prepare_spec({"PM": {"max": 120}})["PM"] == {"min": 45.0, "max": 90.0}
+    assert R.bounds_to_spec({"PM": 60.0, "PM_max": 75.0}) == {"PM": {"min": 60.0, "max": 75.0}}
+    narrow = dict(SPEC, PM={"min": 45, "max": 55})
+    assert R.reward([GOOD], narrow) < R.reward([GOOD], SPEC)  # PM 60 above the spec's max
+
+
 def test_condition_becomes_load_and_fom_scored():
     spec = R.prepare_spec({"FoM": {"min": 100}, "condition": {"vdd": 1.8, "cl": 1e-11, "rl": 1e6}})
     assert "condition" not in spec and spec["load"] == {"cl": 1e-11, "rl": 1e6}

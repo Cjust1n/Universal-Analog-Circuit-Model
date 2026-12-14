@@ -7,7 +7,7 @@ Training one), a bit below what that circuit reaches (rule of group A), now with
 GBW instead of UGB, large-signal SR, FoM and the condition (VDD, CL, RL). Spec k uses
 condition k mod 18, so every condition is tested. The source point is the circuit's
 frontier point there with the highest FoM among the usable ones (AV0 > 20 dB, GBW >
-100 kHz, PM >= 45 deg, SR measured, differential pair). No new simulation.
+100 kHz, 45 <= PM < 90 deg, SR measured, differential pair). No new simulation.
 
     python eval/make_heldout_v2.py [--n 30]
 """
@@ -37,7 +37,7 @@ def spec_from(m, n, cond):
         "condition": cond,
         "AV0_dB": {"min": math.floor(m["AV0_dB"] * 0.95)},
         "GBW": {"min": g2(m["GBW"] * 0.8)},
-        "PM": {"min": 45},
+        "PM": {"min": st.PM_MIN, "max": st.PM_MAX},
         "CMRR": {"min": math.floor(max(40, m["CMRR"] - 5))},
         "PSRR": {"min": math.floor(m["PSRR"] - 5)},
         "OFFSET": {"max": g2(max(2e-3, 1.5 * abs(m["OFFSET"])))},
@@ -50,7 +50,7 @@ def spec_from(m, n, cond):
 def usable(m) -> bool:
     need = ("AV0_dB", "GBW", "PM", "CMRR", "PSRR", "OFFSET", "P_DISS", "SR", "FoM")
     return (all(isinstance(m.get(k), (int, float)) for k in need) and m["AV0_dB"] > 20 and m["GBW"] > 1e5
-            and m["PM"] >= 45)
+            and st.pm_ok(m))
 
 
 def main() -> int:

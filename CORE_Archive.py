@@ -12,7 +12,7 @@ operating condition (VDD, CL, RL) is not a dimension: every condition has its ow
 
 Cells. A cell is one full spec: a target vector t (a bound on every metric) plus its
 condition. A design is a member of a cell when it meets every bound, i.e. it is at least
-as good as t on all metrics (and PM >= 45 deg). So a design better on everything also
+as good as t on all metrics (and 45 <= PM < 90 deg). So a design better on everything also
 fills the weaker cells, and a design that is good on GBW but bad on offset never fills a
 cell that asks for both.
 
@@ -53,7 +53,6 @@ import numpy as np
 import CORE_SpecTokens as st
 
 METRICS: List[str] = list(st.TYPE_METRICS["CIRCUIT_Opamp"])
-STABILITY_PM = 45.0           # every cell also asks for PM >= 45 deg
 WORST = -0.5                  # oriented value of an unmeasured metric (normalize clips at -0.5)
 
 
@@ -154,7 +153,7 @@ class Archive:
 
     # ---- membership -----------------------------------------------------------------------
     def meets(self, cell: Dict, x: np.ndarray, metrics: Dict) -> bool:
-        return bool(np.all(x >= np.array(cell["target"]) - 1e-9)) and (metrics.get("PM") or 0) >= STABILITY_PM
+        return bool(np.all(x >= np.array(cell["target"]) - 1e-9)) and st.pm_ok(metrics)
 
     def add(self, key: str, sequence: str, metrics: Dict, sizing: Optional[Dict] = None,
             ibias: Optional[float] = None, origin: str = "dataset", cond: Optional[Dict] = None,
@@ -181,7 +180,7 @@ class Archive:
                 if sizing is not None:
                     rec["_sizing"], rec["_ibias"] = sizing, ibias
                 cell["members"][key] = rec
-        if grow and here and self.novelty_dist is not None and (metrics.get("PM") or 0) >= STABILITY_PM:
+        if grow and here and self.novelty_dist is not None and st.pm_ok(metrics):
             d = min(float(np.linalg.norm(x - np.array(c["target"]))) for c in here)
             n_explore = sum(c["kind"] != "reference" for c in here)
             if d > self.novelty_dist and n_explore < self.max_explore:
@@ -297,7 +296,7 @@ class Archive:
     def spec_of(self, cell, rng: Optional[random.Random] = None, jitter: float = 0.0) -> Dict:
         """Spec v2 JSON for a cell: a bound on every metric (its target, optionally loosened
         by up to `jitter` in oriented units per metric, so training specs vary around the
-        cell) plus PM >= 45 and the condition."""
+        cell) plus the PM window and the condition."""
         spec = {"condition": dict(cell["cond"])}
         for m, x in zip(METRICS, cell["target"]):
             if x <= WORST + 1e-9:
@@ -305,7 +304,7 @@ class Archive:
             if jitter and rng is not None:
                 x -= rng.uniform(0.0, jitter)
             spec[m] = {st.DIRECTION[m]: _bound(m, x)}
-        spec["PM"] = {"min": max(STABILITY_PM, spec.get("PM", {}).get("min", 0.0))}
+        spec["PM"] = {"min": max(st.PM_MIN, spec.get("PM", {}).get("min", 0.0)), "max": st.PM_MAX}
         return spec
 
     def sample_targets(self, k: int, rng: random.Random) -> List[Dict]:

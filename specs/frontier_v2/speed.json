@@ -1,1 +1,1 @@
-{"objectives": {"GBW": {"min": 1e7, "maximize": true}}, "gates": {"PM": {"min": 45}, "AV0_dB": {"min": 20}}}
+{"objectives": {"GBW": {"min": 10000000.0, "maximize": true}, "PM": {"min": 45, "max": 90}}, "gates": {"PM": {"min": 45}, "AV0_dB": {"min": 20}}}

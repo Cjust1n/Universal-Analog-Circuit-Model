@@ -24,7 +24,8 @@ R_INVALID, R_NOT_WORKING = 0.0, 0.05
 
 def prepare_spec(spec: Dict) -> Dict:
     """What MCTS_Inference_Grammar.load_spec does to a parsed spec, without a file. A spec
-    v2 "condition" becomes AnalogLite's "load" (VDD is set by CORE_Testbench)."""
+    v2 "condition" becomes AnalogLite's "load" (VDD is set by CORE_Testbench), and an
+    op-amp spec always gets the PM window."""
     spec = {k: (dict(v) if isinstance(v, dict) else v) for k, v in spec.items()}
     cond = spec.pop("condition", None)
     if cond:
@@ -34,11 +35,19 @@ def prepare_spec(spec: Dict) -> Dict:
         spec["priority_mode"] = True
     spec.setdefault("num_components", M.TYPE_RULES[M.spec_circuit_type(spec)]["num_components"])
     spec["load"] = {**M.DEFAULT_LOAD, **spec.get("load", {})}
+    if "PM" in st.TYPE_METRICS.get(M.spec_circuit_type(spec), []):
+        # every op-amp spec asks for PM_MIN <= PM <= PM_MAX (AnalogLite's max is inclusive);
+        # a spec may ask for a stricter upper bound
+        pm = spec.get("PM", {})
+        spec["PM"] = {**pm, "min": max(st.PM_MIN, pm.get("min", st.PM_MIN)),
+                      "max": min(st.PM_MAX, pm.get("max", st.PM_MAX))}
     return spec
 
 
 def bounds_to_spec(bounds: Dict[str, Optional[float]]) -> Dict:
-    spec = {m: {st.DIRECTION[m]: b} for m, b in bounds.items() if b is not None and m != "condition"}
+    spec = {m: {st.DIRECTION[m]: b} for m, b in bounds.items() if b is not None and m not in st.EXTRA_KEYS}
+    if bounds.get(st.PM_MAX_KEY) is not None:
+        spec.setdefault("PM", {})["max"] = bounds[st.PM_MAX_KEY]
     if bounds.get("condition"):
         spec["condition"] = dict(bounds["condition"])
     return spec
