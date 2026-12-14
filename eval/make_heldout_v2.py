@@ -7,7 +7,8 @@ Training one), a bit below what that circuit reaches (rule of group A), now with
 GBW instead of UGB, large-signal SR, FoM and the condition (VDD, CL, RL). Spec k uses
 condition k mod 18, so every condition is tested. The source point is the circuit's
 frontier point there with the highest FoM among the usable ones (AV0 > 20 dB, GBW >
-100 kHz, 45 <= PM < 90 deg, SR measured, differential pair). No new simulation.
+100 kHz, 45 <= PM < 90 deg, SR measured, differential pair). Every spec also has an upper
+PM bound (source PM + 10 deg, at most 90). No new simulation.
 
     python eval/make_heldout_v2.py [--n 30]
 """
@@ -30,14 +31,18 @@ def g2(x: float) -> float:
     return float(f"{x:.2g}")
 
 
+PM_SLACK = 10.0  # upper PM bound = source PM + 10 deg (tests the per-spec PM_max token)
+
+
 def spec_from(m, n, cond):
-    """Group A rule: a bit below the source circuit."""
+    """Group A rule: a bit below the source circuit; PM between 45 and the source's PM +
+    PM_SLACK (capped at 90)."""
     return {
         "num_components": {"min": max(5, n - 4), "max": n + 4},
         "condition": cond,
         "AV0_dB": {"min": math.floor(m["AV0_dB"] * 0.95)},
         "GBW": {"min": g2(m["GBW"] * 0.8)},
-        "PM": {"min": st.PM_MIN, "max": st.PM_MAX},
+        "PM": {"min": st.PM_MIN, "max": min(st.PM_MAX, math.ceil(m["PM"] + PM_SLACK))},
         "CMRR": {"min": math.floor(max(40, m["CMRR"] - 5))},
         "PSRR": {"min": math.floor(m["PSRR"] - 5)},
         "OFFSET": {"max": g2(max(2e-3, 1.5 * abs(m["OFFSET"])))},
