@@ -2,8 +2,9 @@
 """Train the SpecCircuitModel (Models/SCM.py).
 
 Each step draws two groups of circuits:
-  * labelled: op-amps with a frontier (data/frontier_pool.jsonl); each gets a random
-    hindsight spec (continuous bounds) it is consistent with (one-to-many augmentation);
+  * labelled: op-amps with a frontier (data/frontier_v2/*.jsonl, one file per condition);
+    each gets a random condition it was sized under and a random hindsight spec
+    (continuous bounds + that condition) it is consistent with (one-to-many augmentation);
   * any: circuits of all 15 types, type-balanced (weight ~ sqrt(count), as UBM balances
     devices), which train only the parts that need no spec.
 
@@ -83,13 +84,15 @@ def frontier_points(record):
     return pts
 
 
-DEFAULT_FRONTIERS = [ucm_paths.DATA_DIR / "frontier_pool.jsonl"]
+DEFAULT_FRONTIERS = sorted((ucm_paths.DATA_DIR / "frontier_v2").glob("*.jsonl"))
 
 
 class Data:
     """Circuits of the index (all types) plus labelled topologies from frontier files.
     A frontier record whose circuit_id is not a dataset circuit (self-play topologies, keyed
-    by WL hash) carries its own "sequence" and is training data only."""
+    by WL hash) carries its own "sequence" and is training data only. frontier[cid] maps a
+    condition key to (condition, usable points); a record without "condition" is the
+    default condition."""
 
     def __init__(self, split, max_len, limit=0, seed=0, frontier_files=None):
         self.rng = random.Random(seed)
@@ -110,7 +113,9 @@ class Data:
                 pts = frontier_points(rec)
                 if not pts:
                     continue
-                self.frontier.setdefault(rec["circuit_id"], []).extend(pts)
+                cond = {**st.DEFAULT_CONDITION, **(rec.get("condition") or {})}
+                slot = self.frontier.setdefault(rec["circuit_id"], {}).setdefault(st.condition_key(cond), (cond, []))
+                slot[1].extend(pts)
                 if rec["circuit_id"] not in known and split == "Training":
                     toks = rec["sequence"].split("->")
                     if len(toks) + 1 <= max_len:
@@ -147,6 +152,15 @@ class Data:
     def sample_labelled(self, n):
         return self.rng.sample(self.labelled, min(n, len(self.labelled)))
 
+    def sample_condition(self, rec):
+        """(condition, points) of one random condition the topology was sized under."""
+        return self.rng.choice(list(self.frontier[rec["circuit_id"]].values()))
+
+    def points_under(self, rec, cond):
+        """The topology's usable points under cond ([] if not sized there or none work)."""
+        slot = self.frontier[rec["circuit_id"]].get(st.condition_key(cond))
+        return slot[1] if slot else []
+
     def batch(self, recs, device):
         seqs = [self._tokens(r) for r in recs]
         T = max(len(s) for s in seqs)
@@ -165,7 +179,7 @@ def recon_loss(model, idx, pad, types, z):
     return F.cross_entropy(logits.reshape(-1, logits.shape[-1]), target.reshape(-1), ignore_index=-100)
 
 
-def level_targets(frontiers, device):
+def level_targets(frontiers, device):  # frontiers: points of one condition each
     best = [st.best_levels(f) for f in frontiers]
     return torch.tensor([[b.get(m, -100) for m in METRICS] for b in best], device=device)
 
@@ -201,36 +215,40 @@ def step_losses(model, data, args, device, lvl_mask):
     out["recon_ckt"] = recon_loss(model, idx, pad, types, z_ckt)
     loss = loss + out["recon_ckt"]
     if nl >= 2:
-        fronts = [data.frontier[r["circuit_id"]] for r in recs_l]
-        specs = [st.sample_hindsight_bounds(f, data.rng, p_any=args.p_any) for f in fronts]
-        vals, is_any, valid = bounds_tensor(specs, device=device)
-        z_spec = model.encode_spec(vals, is_any, valid, types[:nl])
+        picked = [data.sample_condition(r) for r in recs_l]
+        conds, fronts = [c for c, _ in picked], [f for _, f in picked]
+        specs = [st.sample_hindsight_bounds(f, data.rng, p_any=args.p_any, condition=c) for c, f in picked]
+        vals, is_any, valid, cond = bounds_tensor(specs, device=device)
+        z_spec = model.encode_spec(vals, is_any, valid, types[:nl], cond)
         zc = z_ckt[:nl]
         out["recon_spec"] = recon_loss(model, idx[:nl], pad[:nl], types[:nl], z_spec)
         loss = loss + out["recon_spec"]
-        logits_bin = model.bin_logits(zc).masked_fill(~lvl_mask, -1e4)
+        logits_bin = model.bin_logits(zc, cond).masked_fill(~lvl_mask, -1e4)
         tgt = level_targets(fronts, device)
         out["guide"] = F.cross_entropy(logits_bin.reshape(-1, N_LEVELS), tgt.reshape(-1), ignore_index=-100)
         loss = loss + args.w_guide * out["guide"]
         vt, known = value_targets(fronts, device)
-        out["value"] = F.smooth_l1_loss(model.value(zc)[known], vt[known])
+        out["value"] = F.smooth_l1_loss(model.value(zc, cond)[known], vt[known])
         loss = loss + args.w_value * out["value"]
         if args.w_vtok > 0:
+            others = [data.rng.randrange(nl) for _ in range(nl)]
             vspecs = [specs[i] if data.rng.random() < 0.5 else
-                      st.sample_hindsight_bounds(fronts[data.rng.randrange(nl)], data.rng, p_any=args.p_any)
-                      for i in range(nl)]
-            vt = torch.tensor([R.reward(fronts[i], R.bounds_to_spec(vspecs[i])) for i in range(nl)], device=device)
-            vv, va, vm = bounds_tensor(vspecs, device=device)
-            zv = model.encode_spec(vv, va, vm, types[:nl])
+                      st.sample_hindsight_bounds(fronts[j], data.rng, p_any=args.p_any, condition=conds[j])
+                      for i, j in zip(range(nl), others)]
+            vt = torch.tensor([R.reward(data.points_under(recs_l[i], vspecs[i]["condition"]), R.bounds_to_spec(vspecs[i]))
+                               for i in range(nl)], device=device)
+            vv, va, vm, vc = bounds_tensor(vspecs, device=device)
+            zv = model.encode_spec(vv, va, vm, types[:nl], vc)
             _, v = model.decode(idx[:nl], types[:nl], zv, return_value=True)
             keep = ~pad[:nl]
             out["vtok"] = F.mse_loss(v[keep], vt[:, None].expand_as(v)[keep])
             loss = loss + args.w_vtok * out["vtok"]
         if not args.no_align:
             sim = F.normalize(z_spec, dim=-1) @ F.normalize(zc, dim=-1).T / args.tau
-            # filter mask (CktGen): other circuits also consistent with spec i are not negatives
-            same = torch.tensor([[i != j and st.consistent_bounds(specs[i], fronts[j]) for j in range(nl)]
-                                 for i in range(nl)], device=device)
+            # filter mask (CktGen): other circuits also consistent with spec i (under its
+            # condition) are not negatives
+            same = torch.tensor([[i != j and st.consistent_bounds(specs[i], data.points_under(recs_l[j], conds[i]))
+                                  for j in range(nl)] for i in range(nl)], device=device)
             sim = sim.masked_fill(same, -1e4)
             labels = torch.arange(nl, device=device)
             out["nce"] = 0.5 * (F.cross_entropy(sim, labels) + F.cross_entropy(sim.T.masked_fill(same.T, -1e4), labels))
@@ -250,8 +268,8 @@ def step_losses(model, data, args, device, lvl_mask):
         for i, e in enumerate(ex):
             for tok, w in e["pi"].items():
                 pi[i, stoi[tok]] = w
-        av, aa, am = bounds_tensor([e["bounds"] for e in ex], device=device)
-        za = model.encode_spec(av, aa, am, atypes)
+        av, aa, am, ac = bounds_tensor([e["bounds"] for e in ex], device=device)
+        za = model.encode_spec(av, aa, am, atypes, ac)
         logits, v = model.decode(aidx, atypes, za, return_value=True)
         rows = torch.arange(len(ex), device=device)
         out["az_pi"] = -(pi * F.log_softmax(logits[rows, last], -1)).sum(-1).mean()

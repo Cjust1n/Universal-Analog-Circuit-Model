@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""UCM-Zero: AlphaGo Zero loop with warm setup over the adaptive spec-cell archive.
+"""UCM-Zero: AlphaGo Zero loop with warm setup over the CVT spec-cell archive (spec v2).
 
 One iteration (each phase resumable; state in <run-dir>/state.json):
   resize    target cells get topologies of filled neighbour cells re-sized under their
             spec (rl/resize_phase.py): one topology fills several cells by sizing alone
   selfplay  for the target cells, AlphaGo Zero episodes with the SCM as f(s, spec) = (p, v)
             (rl/selfplay_phase.py); finished topologies are sized under the spec
-  ingest    every simulation -> archive (cells, splits, status, origin of each fill)
+  ingest    every simulation -> archive under its target's condition (membership, novelty
+            cells, status, origin of each fill); full cells spawn stricter stretch cells
   train     SCM_Train.py --init current --az <recent examples> --frontier <pool + archive>:
             AlphaGo Zero loss (pi, z) plus hindsight over the cells each topology reaches
   gate      every --eval-every iterations: the candidate plays the held-out specs; it
@@ -39,11 +40,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ucm_paths  # noqa: E402
 import CORE_Resources as res  # noqa: E402
-from CORE_Archive import Archive  # noqa: E402
+from CORE_Archive import Archive, pool_points  # noqa: E402
 
 PY = sys.executable
 UCM = ucm_paths.UCM_ROOT
-POOL = ucm_paths.DATA_DIR / "frontier_pool.jsonl"
+POOL_FILES = sorted((ucm_paths.DATA_DIR / "frontier_v2").glob("*.jsonl"))
+HELDOUT_V2 = UCM / "specs" / "heldout_v2"
 
 
 def load_jsonl(path: Path):
@@ -68,26 +70,24 @@ class Loop:
         self.state_path = self.dir / "state.json"
         self.arc_path = self.dir / "archive.json"
         self.frontier_path = self.dir / "selfplay_frontier.jsonl"
-        self.key2cid = {r["topology_key"]: r["circuit_id"] for r in load_jsonl(POOL)}
+        by_cond, conds, recs = pool_points(POOL_FILES)
+        self.key2cid = {r["topology_key"]: r["circuit_id"] for r in recs}
         if self.state_path.exists():
             self.state = json.loads(self.state_path.read_text())
             self.arc = Archive.load(self.arc_path)
         else:
+            if not recs:
+                raise SystemExit("frontier pool v2 kosong: jalankan eval/build_frontier_pool_v2.py dulu")
             self.state = {"iter": 0, "phase": "eval0", "current": str(args.init) if args.init else None,
                           "best_eval": None, "total_sims": 0, "stale": 0, "full_history": []}
-            self.arc = Archive(n_min=args.n_min, n_split=args.n_split, b_cell=args.b_cell)
-            # sizing of each point = warm start for resize; the "pool" point of files built
-            # before it was stored takes its sizing from the dataset pool
-            pool_sizing = {r["circuit_id"]: (r.get("sizing"), r.get("ibias")) for r in load_jsonl(ucm_paths.DATASET_POOL)}
+            self.arc = Archive.from_points(by_cond, conds, args.k, n_min=args.n_min, b_cell=args.b_cell,
+                                           novelty_dist=args.novelty_dist, max_explore=args.max_explore)
             n = 0
-            for r in load_jsonl(POOL):
+            for r in recs:
                 for p in r["points"]:
-                    sizing, ibias = p.get("sizing"), p.get("ibias")
-                    if sizing is None and p.get("objective") == "pool":
-                        sizing, ibias = pool_sizing.get(r["circuit_id"], (None, None))
-                    n += self.arc.add(r["topology_key"], r["sequence"], p.get("metrics") or {},
-                                      sizing, ibias, origin="dataset") is not None
-            print(f"arsip diisi dari frontier pool: {n} titik; {self.arc.summary()}", flush=True)
+                    n += self.arc.add(r["topology_key"], r["sequence"], p.get("metrics") or {}, p.get("sizing"),
+                                      p.get("ibias"), origin="dataset", cond=r.get("condition"), grow=False) is not None
+            print(f"arsip CVT: {len(conds)} kondisi x K={args.k}; {n} titik pool; {self.arc.summary()}", flush=True)
             self.save()
 
     def save(self):
@@ -122,7 +122,7 @@ class Loop:
     def _eval(self, name: str, ckpt):
         idir = self.dir / name
         targets = [{"spec_id": s, "kind": "eval",
-                    "spec": json.loads((ucm_paths.HELDOUT_SPECS / f"{s}.json").read_text())} for s in self.a.eval_specs]
+                    "spec": json.loads((self.a.heldout_dir / f"{s}.json").read_text())} for s in self.a.eval_specs]
         self._write_targets(idir, targets)
         self._play(idir, ckpt, evaluate=True)
         rows = load_jsonl(idir / "summary.jsonl")
@@ -138,8 +138,8 @@ class Loop:
         cells = self.arc.sample_targets(self.a.specs_per_iter, rng)
         if not cells:
             return False
-        targets = [{"spec_id": f"c{c['id']}", "cell_id": c["id"], "kind": "train", "spec": self.arc.spec_of(c)}
-                   for c in cells]
+        targets = [{"spec_id": f"c{c['id']}", "cell_id": c["id"], "kind": "train",
+                    "spec": self.arc.spec_of(c, rng, self.a.jitter)} for c in cells]
         if self.a.arm == "zero" and self.a.donors > 0:
             idir.mkdir(parents=True, exist_ok=True)
             resize = [{**t, "donors": self.arc.donors(c, self.a.donors)} for t, c in zip(targets, cells)]
@@ -147,17 +147,21 @@ class Loop:
         self._write_targets(idir, targets)
         return True
 
-    def _ingest_file(self, path: Path, origin: str) -> int:
+    def _ingest_file(self, path: Path, origin: str, cond_of) -> int:
         n = 0
         for s in load_jsonl(path):
-            n += self.arc.add(s["key"], s["sequence"], s["metrics"], s.get("sizing"), s.get("ibias"), origin) is not None
+            n += self.arc.add(s["key"], s["sequence"], s["metrics"], s.get("sizing"), s.get("ibias"), origin,
+                              cond=cond_of.get(s["tag"])) is not None
         return n
 
     def ingest(self, idir: Path):
         before_top = len(self.arc.topologies)
         before_cells = {c["id"] for c in self.arc.cells if c["members"]}
-        n_resize = self._ingest_file(idir / "resize_sims.jsonl", "resize")
-        n_play = self._ingest_file(idir / "sims.jsonl", "selfplay" if self.a.arm == "zero" else "search")
+        before_n = len(self.arc.cells)
+        # the condition of a simulation is its target's (sims are tagged with spec_id)
+        cond_of = {t["spec_id"]: t["spec"].get("condition") for t in json.loads((idir / "targets.json").read_text())}
+        n_resize = self._ingest_file(idir / "resize_sims.jsonl", "resize", cond_of)
+        n_play = self._ingest_file(idir / "sims.jsonl", "selfplay" if self.a.arm == "zero" else "search", cond_of)
         rows = load_jsonl(idir / "summary.jsonl")
         rrows = {r["spec_id"]: r for r in load_jsonl(idir / "resize_summary.jsonl")}
         for r in rows:
@@ -170,6 +174,7 @@ class Loop:
                  "points_resize": n_resize, "points_selfplay": n_play,
                  "new_topologies": len(self.arc.topologies) - before_top,
                  "new_cells_filled": len({c["id"] for c in self.arc.cells if c["members"]} - before_cells),
+                 "new_novelty_cells": sum(c["kind"] == "novelty" for c in self.arc.cells[before_n:]),
                  "specs_passed": sum(r["first_pass_sim"] is not None for r in rows),
                  "resize_specs_passed": sum(r["first_pass_sim"] is not None for r in rrows.values()),
                  "specs": len(rows), "mean_z": round(sum(z) / len(z), 4) if z else None,
@@ -182,7 +187,7 @@ class Loop:
         az = [self.dir / f"iter_{j:03d}" / "examples.jsonl" for j in range(max(0, i - self.a.replay_iters + 1), i + 1)]
         cmd = [PY, "SCM_Train.py", "--init", self.state["current"], "--steps", self.a.train_steps,
                "--eval-every", max(50, self.a.train_steps // 4), "--save-every", max(50, self.a.train_steps // 4),
-               "--out", out, "--frontier", POOL, self.frontier_path, "--az", *[p for p in az if p.exists()]]
+               "--out", out, "--frontier", *POOL_FILES, self.frontier_path, "--az", *[p for p in az if p.exists()]]
         run(cmd, self.dir / "train.log")
         return str(out / "last.pt")
 
@@ -273,11 +278,16 @@ def main() -> int:
     ap.add_argument("--replay-iters", type=int, default=5, help="self-play examples of the last k iterations")
     ap.add_argument("--eval-every", type=int, default=3)
     ap.add_argument("--eval-specs", nargs="+", default=["H01", "H10", "H20", "H25"])
+    ap.add_argument("--heldout-dir", type=Path, default=HELDOUT_V2, help="spec v2 held-out set")
     ap.add_argument("--max-sims", type=int, default=2_000_000)
     ap.add_argument("--patience", type=int, default=3)
     ap.add_argument("--n-min", type=int, default=10)
-    ap.add_argument("--n-split", type=int, default=40)
     ap.add_argument("--b-cell", type=int, default=3)
+    ap.add_argument("--k", type=int, default=64, help="CVT reference cells per condition")
+    ap.add_argument("--novelty-dist", type=float, default=None,
+                    help="new cell when a design is this far from all (default: 95th pct of the pool)")
+    ap.add_argument("--max-explore", type=int, default=192, help="exploration cells per condition")
+    ap.add_argument("--jitter", type=float, default=0.05, help="training specs loosened up to this around a cell")
     ap.add_argument("--max-parallel", type=int, default=3)
     args = ap.parse_args()
     if not args.analogtobi and not args.init and not (args.run_dir / "state.json").exists():

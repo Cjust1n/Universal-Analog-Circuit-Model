@@ -22,24 +22,54 @@ import random
 from typing import Dict, List, Optional, Sequence
 
 # Edges from the quantiles of eval/dataset_pool.jsonl (439 sized op-amps).
+# Spec v2 (2026-12-14): GBW replaces UGB; SR is the large-signal slew rate (V/s, 1 V step)
+# and FoM = GBW*CL/P_DISS (MHz*pF/mW), both from CORE_Testbench. Edges of GBW, SR and FoM
+# are provisional until fitted to the v2 frontier pool.
 EDGES: Dict[str, List[float]] = {
     "AV0_dB": [20, 40, 60, 80, 100],
-    "UGB": [1e6, 3e6, 1e7, 3e7, 1e8],
+    "GBW": [1e6, 3e6, 1e7, 3e7, 1e8],
     "PM": [30, 45, 60, 75],
     "CMRR": [40, 60, 80, 100],
     "PSRR": [40, 60, 80, 100],
     "P_DISS": [1e-2, 3e-3, 1e-3, 3e-4, 1e-4],
     "OFFSET": [1e-1, 1e-2, 1e-3],
+    "SR": [1e5, 1e6, 3e6, 1e7, 3e7],
+    "FoM": [10, 30, 100, 300, 1000],
 }
 DIRECTION: Dict[str, str] = {
-    "AV0_dB": "min", "UGB": "min", "PM": "min", "CMRR": "min", "PSRR": "min",
-    "P_DISS": "max", "OFFSET": "max",
+    "AV0_dB": "min", "GBW": "min", "PM": "min", "CMRR": "min", "PSRR": "min",
+    "P_DISS": "max", "OFFSET": "max", "SR": "min", "FoM": "min",
 }
 
 # Metrics that are valid for each type, in a fixed order (the order of spec tokens).
 TYPE_METRICS: Dict[str, List[str]] = {
-    "CIRCUIT_Opamp": ["AV0_dB", "UGB", "PM", "CMRR", "PSRR", "P_DISS", "OFFSET"],
+    "CIRCUIT_Opamp": ["AV0_dB", "GBW", "PM", "CMRR", "PSRR", "P_DISS", "OFFSET", "SR", "FoM"],
 }
+
+# Operating condition of a spec: not a requirement but the testbench it is judged in
+# (supply and load). The frontier of a topology is sized per condition (18 of them).
+VDDS = (1.8, 3.3, 5.0)
+CLS = (1e-12, 10e-12, 100e-12)
+RLS = (0.0, 1e6)                       # 0 = no resistive load
+CONDITIONS = [{"vdd": v, "cl": c, "rl": r} for v in VDDS for c in CLS for r in RLS]
+DEFAULT_CONDITION = {"vdd": 3.3, "cl": 1e-12, "rl": 0.0}
+COND_KEYS = ("vdd", "cl", "rl")
+
+
+def condition_features(cond: Optional[Dict]) -> List[float]:
+    """Condition -> about [0, 1] per key, for E_spec and the heads: VDD linear over 1.8-5 V,
+    CL log over 1-100 pF, RL as load strength: 0 for none, (7 - log10 RL) / 4 otherwise
+    (1 MOhm -> 0.25, 1 kOhm -> 1)."""
+    cond = {**DEFAULT_CONDITION, **(cond or {})}
+    vdd = (cond["vdd"] - VDDS[0]) / (VDDS[-1] - VDDS[0])
+    cl = (math.log10(cond["cl"]) + 12.0) / 2.0
+    rl = 0.0 if cond["rl"] <= 0 else min(1.0, max(0.0, (7.0 - math.log10(cond["rl"])) / 4.0))
+    return [vdd, cl, rl]
+
+
+def condition_key(cond: Optional[Dict]) -> tuple:
+    cond = {**DEFAULT_CONDITION, **(cond or {})}
+    return tuple(round(float(cond[k]), 15) for k in COND_KEYS)
 
 # One id per metric across all types (for the metric-id embedding of E_spec).
 METRIC_IDS: Dict[str, int] = {m: i for i, m in enumerate(EDGES)}
@@ -125,7 +155,7 @@ def sample_hindsight_levels(frontier: Sequence[Dict], rng: random.Random, p_any:
 
 
 def levels_to_tokens(levels: Dict[str, int]) -> List[str]:
-    """Readable form, e.g. ['S_AV0_dB_b3', 'S_UGB_ANY', ...] (logs and plots only)."""
+    """Readable form, e.g. ['S_AV0_dB_b3', 'S_GBW_ANY', ...] (logs and plots only)."""
     return [f"S_{m}_ANY" if k == 0 else f"S_{m}_b{k}" for m, k in levels.items()]
 
 
@@ -136,12 +166,14 @@ def levels_to_tokens(levels: Dict[str, int]) -> List[str]:
 # split anywhere without new tokens.
 NORM: Dict[str, tuple] = {           # (scale, lo, hi) in the scale's own units
     "AV0_dB": ("lin", 0.0, 120.0),
-    "UGB": ("log", 5.0, 9.0),
+    "GBW": ("log", 4.0, 9.0),
     "PM": ("lin", 0.0, 90.0),
     "CMRR": ("lin", 0.0, 120.0),
     "PSRR": ("lin", 0.0, 120.0),
     "P_DISS": ("log", -6.0, -1.0),
     "OFFSET": ("log", -5.0, 0.0),
+    "SR": ("log", 4.0, 9.0),
+    "FoM": ("log", 0.0, 4.0),
 }
 
 
@@ -160,7 +192,8 @@ def denormalize(metric: str, x: float) -> float:
 
 
 def spec_to_bounds(spec: Dict, circuit_type: str = "CIRCUIT_Opamp") -> Dict[str, Optional[float]]:
-    bounds = {}
+    """Spec JSON -> bounds {metric: value or None, "condition": {vdd, cl, rl}}."""
+    bounds = {"condition": {**DEFAULT_CONDITION, **spec.get("condition", {})}}
     for metric in TYPE_METRICS[circuit_type]:
         bound = spec.get(metric)
         key = DIRECTION[metric]
@@ -171,7 +204,7 @@ def spec_to_bounds(spec: Dict, circuit_type: str = "CIRCUIT_Opamp") -> Dict[str,
 
 def satisfies_bounds(bounds: Dict[str, Optional[float]], metrics: Dict) -> bool:
     for metric, b in bounds.items():
-        if b is None:
+        if b is None or metric == "condition":
             continue
         value = _value(metric, metrics)
         if value is None:
@@ -186,12 +219,14 @@ def consistent_bounds(bounds: Dict[str, Optional[float]], frontier: Sequence[Dic
 
 
 def sample_hindsight_bounds(frontier: Sequence[Dict], rng: random.Random, p_any: float = 0.3,
-                            max_slack: float = 0.25, circuit_type: str = "CIRCUIT_Opamp") -> Dict[str, Optional[float]]:
+                            max_slack: float = 0.25, circuit_type: str = "CIRCUIT_Opamp",
+                            condition: Optional[Dict] = None) -> Dict[str, Optional[float]]:
     """A random spec the topology meets: pick a frontier point, then per metric ANY with
     probability p_any, else a bound looser than the point by a random part (up to
-    max_slack) of the normalized range. Consistent by construction."""
+    max_slack) of the normalized range. Consistent by construction. frontier holds the
+    points of one condition, which goes into the bounds."""
     point = rng.choice(list(frontier))
-    bounds = {}
+    bounds = {"condition": {**DEFAULT_CONDITION, **(condition or {})}}
     for metric in TYPE_METRICS[circuit_type]:
         value = _value(metric, point)
         if value is None or rng.random() < p_any:

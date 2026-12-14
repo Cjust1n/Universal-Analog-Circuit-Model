@@ -64,8 +64,8 @@ def generate(model, spec: dict, n: int, device, batch_size: int = 8, temperature
     if baseline:
         lm = model
     else:
-        vals, is_any, valid = bounds_tensor([st.spec_to_bounds(spec)], device=device)
-        z = model.encode_spec(vals, is_any, valid, torch.tensor([TYPE_INDEX["CIRCUIT_Opamp"]], device=device))
+        vals, is_any, valid, cond = bounds_tensor([st.spec_to_bounds(spec)], device=device)
+        z = model.encode_spec(vals, is_any, valid, torch.tensor([TYPE_INDEX["CIRCUIT_Opamp"]], device=device), cond)
         lm = ConditionedLM(model, z).eval()
     seqs, reasons = G.sample_walks(lm, "CIRCUIT_Opamp", n, batch_size, device, temperature=temperature)
     out = []

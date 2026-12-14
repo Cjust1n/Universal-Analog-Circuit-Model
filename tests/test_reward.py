@@ -7,8 +7,8 @@ import ucm_paths  # noqa: E402,F401
 import CORE_Reward as R  # noqa: E402
 import MCTS_Inference_Grammar as M  # noqa: E402
 
-SPEC = {"AV0_dB": {"min": 60}, "UGB": {"min": 1e7}, "PM": {"min": 45}, "P_DISS": {"max": 1e-3}}
-GOOD = {"AV0_dB": 75.0, "UGB": 2e7, "PM": 60.0, "P_DISS": 5e-4, "CMRR": 80.0, "PSRR": 70.0, "OFFSET": 1e-3}
+SPEC = {"AV0_dB": {"min": 60}, "GBW": {"min": 1e7}, "PM": {"min": 45}, "P_DISS": {"max": 1e-3}}
+GOOD = {"AV0_dB": 75.0, "GBW": 2e7, "PM": 60.0, "P_DISS": 5e-4, "CMRR": 80.0, "PSRR": 70.0, "OFFSET": 1e-3}
 
 
 def test_levels():
@@ -30,8 +30,17 @@ def test_max_over_points_and_spec_restored():
 
 
 def test_bounds_to_spec():
-    assert R.bounds_to_spec({"AV0_dB": 60.0, "UGB": None, "P_DISS": 1e-3}) == {
+    assert R.bounds_to_spec({"AV0_dB": 60.0, "GBW": None, "P_DISS": 1e-3}) == {
         "AV0_dB": {"min": 60.0}, "P_DISS": {"max": 1e-3}}
+    cond = {"vdd": 1.8, "cl": 1e-11, "rl": 1e6}
+    assert R.bounds_to_spec({"FoM": 100.0, "condition": cond}) == {"FoM": {"min": 100.0}, "condition": cond}
+
+
+def test_condition_becomes_load_and_fom_scored():
+    spec = R.prepare_spec({"FoM": {"min": 100}, "condition": {"vdd": 1.8, "cl": 1e-11, "rl": 1e6}})
+    assert "condition" not in spec and spec["load"] == {"cl": 1e-11, "rl": 1e6}
+    fom_spec = {"FoM": {"min": 100}, "condition": {"cl": 1e-11}}
+    assert R.reward([dict(GOOD, FoM=50.0)], fom_spec) < R.reward([dict(GOOD, FoM=150.0)], fom_spec)
 
 
 if __name__ == "__main__":

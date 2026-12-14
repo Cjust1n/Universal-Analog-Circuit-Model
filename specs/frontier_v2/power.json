@@ -1,0 +1,1 @@
+{"objectives": {"P_DISS": {"max": 1e-5}}, "gates": {"PM": {"min": 45}, "AV0_dB": {"min": 20}}}

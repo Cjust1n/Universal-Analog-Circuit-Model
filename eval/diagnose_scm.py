@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """F0 gate for the SCM: does the model actually use the spec?
 
-  (a) level accuracy: per metric, the bin head on z_ckt (unmasked) vs the majority level
-      of the training labels, on validation op-amps with a frontier;
+  (a) level accuracy: per metric, the bin head on (z_ckt, condition) vs the majority level
+      of the training labels, on validation op-amps with a frontier (spec v2: one random
+      condition per circuit, fixed by the seed);
   (b) retrieval: for a hindsight spec of each validation circuit, precision@10 of
       circuits consistent with it when ranked by cos(z_spec, z_ckt), vs the base rate;
   (c) validity / novelty of samples, SCM vs AnalogToBi (SCM_Generate.check);
@@ -34,9 +35,17 @@ import CORE_Resources as res  # noqa: E402
 import CORE_SpecTokens as st  # noqa: E402
 import SCM_Generate as gen  # noqa: E402
 from SCM_Train import Data  # noqa: E402
-from Models.SCM import METRICS, N_LEVELS, bounds_tensor  # noqa: E402
+from Models.SCM import METRICS, N_LEVELS, bounds_tensor, cond_tensor  # noqa: E402
 
 DEFAULT_SPECS = ["H01", "H10", "H20"]
+HELDOUT_V2 = ucm_paths.UCM_ROOT / "specs" / "heldout_v2"
+
+
+def pick_conditions(data, seed=0):
+    """One (condition, points) per labelled circuit, fixed by the seed."""
+    rng = random.Random(seed)
+    return [rng.choice(sorted(data.frontier[r["circuit_id"]].values(), key=lambda cp: st.condition_key(cp[0])))
+            for r in data.labelled]
 
 
 @torch.no_grad()
@@ -49,10 +58,12 @@ def embed(model, data, recs, device, bs=8):
 
 
 def level_accuracy(model, train, val, z_val, device):
-    tgt = np.array([[st.best_levels(val.frontier[r["circuit_id"]])[m] for m in METRICS] for r in val.labelled])
-    train_tgt = np.array([[st.best_levels(train.frontier[r["circuit_id"]])[m] for m in METRICS] for r in train.labelled])
+    vpick, tpick = pick_conditions(val), pick_conditions(train)
+    tgt = np.array([[st.best_levels(f)[m] for m in METRICS] for _, f in vpick])
+    train_tgt = np.array([[st.best_levels(f)[m] for m in METRICS] for _, f in tpick])
     mask = torch.tensor([[k < st.n_levels(m) for k in range(N_LEVELS)] for m in METRICS], device=device)
-    pred = model.bin_logits(z_val).masked_fill(~mask, -1e4).argmax(-1).cpu().numpy()
+    cond = cond_tensor([c for c, _ in vpick], device)
+    pred = model.bin_logits(z_val, cond).masked_fill(~mask, -1e4).argmax(-1).cpu().numpy()
     rows = {}
     for j, m in enumerate(METRICS):
         majority = Counter(train_tgt[:, j]).most_common(1)[0][0]
@@ -63,15 +74,14 @@ def level_accuracy(model, train, val, z_val, device):
 @torch.no_grad()
 def retrieval(model, val, z_val, device, k=10, seed=0):
     rng = random.Random(seed)
-    fronts = [val.frontier[r["circuit_id"]] for r in val.labelled]
-    specs = [st.sample_hindsight_bounds(f, rng) for f in fronts]
-    vals, is_any, valid = bounds_tensor(specs, device=device)
-    z_spec = model.encode_spec(vals, is_any, valid, torch.zeros(len(specs), dtype=torch.long, device=device))
+    specs = [st.sample_hindsight_bounds(f, rng, condition=c) for c, f in pick_conditions(val, seed)]
+    vals, is_any, valid, cond = bounds_tensor(specs, device=device)
+    z_spec = model.encode_spec(vals, is_any, valid, torch.zeros(len(specs), dtype=torch.long, device=device), cond)
     sim = F.normalize(z_spec, dim=-1) @ F.normalize(z_val, dim=-1).T
     prec, base = [], []
     for i, s in enumerate(specs):
-        ok = np.array([st.consistent_bounds(s, f) for f in fronts])
-        top = sim[i].topk(min(k, len(fronts))).indices.cpu().numpy()
+        ok = np.array([st.consistent_bounds(s, val.points_under(r, s["condition"])) for r in val.labelled])
+        top = sim[i].topk(min(k, len(ok))).indices.cpu().numpy()
         prec.append(ok[top].mean())
         base.append(ok.mean())
     return {"precision_at_k": float(np.mean(prec)), "base_rate": float(np.mean(base)), "k": k}, z_spec
@@ -85,11 +95,11 @@ def tsne_plot(z_val, z_spec, val, path):
     z = torch.cat([z_val, z_spec]).cpu().numpy()
     xy = TSNE(n_components=2, perplexity=min(30, len(z) // 4), random_state=0).fit_transform(z)
     n = len(z_val)
-    level = [st.best_levels(val.frontier[r["circuit_id"]])["AV0_dB"] for r in val.labelled]
+    level = [st.best_levels(val.points_under(r, st.DEFAULT_CONDITION))["AV0_dB"] for r in val.labelled]
     fig, ax = plt.subplots(figsize=(6, 5))
     sc = ax.scatter(xy[:n, 0], xy[:n, 1], c=level, cmap="viridis", s=18, label="z_ckt (warna = level AV0)")
     ax.scatter(xy[n:, 0], xy[n:, 1], marker="x", c="gray", s=14, label="z_spec (hindsight)")
-    fig.colorbar(sc, ax=ax, label="level AV0_dB terbaik")
+    fig.colorbar(sc, ax=ax, label="level AV0_dB terbaik (3,3 V, 1 pF)")
     ax.legend(loc="best", fontsize=8)
     ax.set_title("Ruang latent SCM (validasi)")
     fig.tight_layout()
@@ -105,12 +115,13 @@ def sample_stage(model, base, specs, n, device):
 
 
 def sizing_stage(samples, specs, budget, max_parallel):
-    import MCTS_Inference_Grammar as M
-    import opamp_sizing as sz
+    import CORE_Testbench as tb
+    M, sz = tb.M, tb.sz
+    tb.install()
     res.cap_parallel_sims(max_parallel)
     result = {}
     for name, spec in specs.items():
-        M.set_spec(M.load_spec(ucm_paths.HELDOUT_SPECS / f"{name}.json"))
+        tb.apply_spec(spec)
         bounds = st.spec_to_bounds(spec)
         result[name] = {}
         for arm, rows in samples[name].items():
@@ -142,11 +153,12 @@ def main() -> int:
     ap.add_argument("--budget", type=int, default=24)
     ap.add_argument("--max-parallel", type=int, default=3)
     ap.add_argument("--out", type=Path, default=ucm_paths.UCM_ROOT / "results" / "diagnose")
+    ap.add_argument("--heldout-dir", type=Path, default=HELDOUT_V2)
     args = ap.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     res.limit_torch(threads=2)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    specs = {n: json.loads((ucm_paths.HELDOUT_SPECS / f"{n}.json").read_text()) for n in args.specs}
+    specs = {n: json.loads((args.heldout_dir / f"{n}.json").read_text()) for n in args.specs}
 
     model = gen.load_scm(args.ckpt, device)
     train, val = Data("Training", 512), Data("Validation", 512)

@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ucm_paths  # noqa: E402,F401
 import CORE_Resources as res  # noqa: E402
+import CORE_Testbench as tb  # noqa: E402
 import MCTS_Inference_Grammar as M  # noqa: E402
 from terminal import Harvester  # noqa: E402
 
@@ -28,6 +29,7 @@ def main() -> int:
     ap.add_argument("--budget", type=int, default=48)
     ap.add_argument("--max-parallel", type=int, default=3)
     args = ap.parse_args()
+    tb.install()
     res.cap_parallel_sims(args.max_parallel)
     targets = json.loads((args.iter_dir / "resize_targets.json").read_text())
     summary_path = args.iter_dir / "resize_summary.jsonl"
@@ -42,7 +44,7 @@ def main() -> int:
         (args.iter_dir / "specs").mkdir(exist_ok=True)
         spec_path = args.iter_dir / "specs" / f"resize_{t['spec_id']}.json"
         spec_path.write_text(json.dumps(t["spec"]))
-        M.set_spec(M.load_spec(spec_path))
+        tb.apply_spec(t["spec"])
         harvester.start(t["spec_id"])
         try:
             for d in t["donors"]:

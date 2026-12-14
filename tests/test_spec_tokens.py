@@ -9,26 +9,26 @@ import ucm_paths  # noqa: F401
 import CORE_SpecTokens as st
 
 HELDOUT = ucm_paths.HELDOUT_SPECS
-POINT = {"AV0_dB": 72.0, "UGB": 1.2e7, "PM": 61.0, "CMRR": 85.0, "PSRR": 55.0,
+POINT = {"AV0_dB": 72.0, "GBW": 1.2e7, "PM": 61.0, "CMRR": 85.0, "PSRR": 55.0,
          "P_DISS": 4e-4, "OFFSET": -2e-3}
 
 
 def test_achieved_levels():
     assert st.metrics_to_levels(POINT) == {
-        "AV0_dB": 3, "UGB": 3, "PM": 3, "CMRR": 3, "PSRR": 1, "P_DISS": 3, "OFFSET": 2}
+        "AV0_dB": 3, "GBW": 3, "PM": 3, "CMRR": 3, "PSRR": 1, "P_DISS": 3, "OFFSET": 2, "SR": 0, "FoM": 0}
 
 
 def test_missing_and_nan_are_level_zero():
-    assert st.achieved_level("UGB", {}) == 0
-    assert st.achieved_level("UGB", {"UGB": float("nan")}) == 0
+    assert st.achieved_level("GBW", {}) == 0
+    assert st.achieved_level("GBW", {"GBW": float("nan")}) == 0
 
 
 def test_spec_rounds_to_stricter_level():
-    spec = {"AV0_dB": {"min": 65}, "UGB": {"min": 1e7}, "P_DISS": {"max": 1.5e-4},
+    spec = {"AV0_dB": {"min": 65}, "GBW": {"min": 1e7}, "P_DISS": {"max": 1.5e-4},
             "OFFSET": {"max": 0.005}}
     levels = st.spec_to_levels(spec)
     assert levels["AV0_dB"] == 4       # 65 -> edge 80
-    assert levels["UGB"] == 3          # exactly on edge 1e7
+    assert levels["GBW"] == 3          # exactly on edge 1e7
     assert levels["P_DISS"] == 5       # 1.5e-4 -> edge 1e-4
     assert levels["OFFSET"] == 3       # 5 mV -> edge 1 mV
     assert levels["PM"] == 0           # not requested -> ANY
@@ -66,15 +66,15 @@ def test_consistency_is_monotone():
 
 def test_hindsight_samples_are_consistent():
     rng = random.Random(1)
-    frontier = [POINT, {"AV0_dB": 95.0, "UGB": 2e6, "PM": 80.0, "P_DISS": 2e-3}]
+    frontier = [POINT, {"AV0_dB": 95.0, "GBW": 2e6, "PM": 80.0, "P_DISS": 2e-3}]
     for _ in range(500):
         assert st.consistent(st.sample_hindsight_levels(frontier, rng), frontier)
 
 
 def test_best_levels_is_per_metric_max():
-    frontier = [POINT, {"AV0_dB": 95.0, "UGB": 2e6}]
+    frontier = [POINT, {"AV0_dB": 95.0, "GBW": 2e6}]
     best = st.best_levels(frontier)
-    assert best["AV0_dB"] == 4 and best["UGB"] == 3
+    assert best["AV0_dB"] == 4 and best["GBW"] == 3
 
 
 def test_normalize_roundtrip():
@@ -85,18 +85,28 @@ def test_normalize_roundtrip():
 
 def test_hindsight_bounds_are_consistent_and_monotone():
     rng = random.Random(2)
-    frontier = [POINT, {"AV0_dB": 95.0, "UGB": 2e6, "PM": 80.0, "P_DISS": 2e-3}]
+    frontier = [POINT, {"AV0_dB": 95.0, "GBW": 2e6, "PM": 80.0, "P_DISS": 2e-3}]
     for _ in range(500):
-        b = st.sample_hindsight_bounds(frontier, rng)
-        assert st.consistent_bounds(b, frontier)
-        looser = {m: (None if v is None else (v * 0.9 if st.DIRECTION[m] == "min" and v > 0 else v * 1.1 if v > 0 else v))
+        b = st.sample_hindsight_bounds(frontier, rng, condition={"vdd": 5.0})
+        assert st.consistent_bounds(b, frontier) and b["condition"]["vdd"] == 5.0
+        looser = {m: (v if m == "condition" else None if v is None else (v * 0.9 if st.DIRECTION[m] == "min" and v > 0 else v * 1.1 if v > 0 else v))
                   for m, v in b.items()}
         assert st.consistent_bounds(looser, frontier)
 
 
 def test_spec_to_bounds():
     b = st.spec_to_bounds({"AV0_dB": {"min": 60}, "OFFSET": {"max": -0.002}})
-    assert b["AV0_dB"] == 60 and b["OFFSET"] == 0.002 and b["UGB"] is None
+    assert b["AV0_dB"] == 60 and b["OFFSET"] == 0.002 and b["GBW"] is None
+    assert b["condition"] == st.DEFAULT_CONDITION
+    b = st.spec_to_bounds({"condition": {"vdd": 1.8, "cl": 1e-10}})
+    assert b["condition"] == {"vdd": 1.8, "cl": 1e-10, "rl": 0.0}
+
+
+def test_condition_features():
+    assert st.condition_features({"vdd": 1.8, "cl": 1e-12, "rl": 0}) == [0.0, 0.0, 0.0]
+    f = st.condition_features({"vdd": 5.0, "cl": 1e-10, "rl": 1e6})
+    assert abs(f[0] - 1) < 1e-9 and abs(f[1] - 1) < 1e-9 and abs(f[2] - 0.25) < 1e-9
+    assert len({st.condition_key(c) for c in st.CONDITIONS}) == 18
 
 
 if __name__ == "__main__":

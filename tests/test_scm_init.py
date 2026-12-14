@@ -42,12 +42,14 @@ def test_shapes():
     pad[1, -5:] = True
     with torch.no_grad():
         h, zc = scm.encode_circuit(idx, t, pad, mask=torch.rand(idx.shape) < 0.3)
-        vals, any_, valid = bounds_tensor([{"AV0_dB": 60.0, "UGB": 1e7}, {}])
-        zs = scm.encode_spec(vals, any_, valid, t)
+        vals, any_, valid, cond = bounds_tensor([{"AV0_dB": 60.0, "GBW": 1e7, "condition": {"vdd": 5.0}}, {}])
+        zs = scm.encode_spec(vals, any_, valid, t, cond)
+        zs2 = scm.encode_spec(vals, any_, valid, t, cond.flip(0))
         logits = scm.decode(idx, t, zs)
     assert h.shape == (2, idx.shape[1], 384) and zc.shape == zs.shape == (2, 64)
-    assert scm.bin_logits(zc).shape == (2, len(METRICS), N_LEVELS)
-    assert scm.value(zc).shape == (2, len(METRICS))
+    assert cond.shape == (2, 3) and not torch.allclose(zs, zs2)  # the condition reaches z_spec
+    assert scm.bin_logits(zc, cond).shape == (2, len(METRICS), N_LEVELS)
+    assert scm.value(zc, cond).shape == (2, len(METRICS))
     assert logits.shape == (2, idx.shape[1], 397)
 
 

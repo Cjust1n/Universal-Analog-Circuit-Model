@@ -1,0 +1,1 @@
+{"objectives": {"FoM": {"min": 1000, "maximize": true}}, "gates": {"PM": {"min": 45}, "AV0_dB": {"min": 20}}}

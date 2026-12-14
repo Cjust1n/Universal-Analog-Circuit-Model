@@ -2,7 +2,8 @@
 """Report of an RL run (rl/self_play.py): one row per iteration and two figures.
 
   coverage.png  full / non-empty / unreachable cells and unique topologies per iteration
-  heatmap.png   unique topologies per AV0_dB x UGB bin (initial grid), from the archive
+  cells_*.png   CVT cells of one condition projected on two metrics (GBW x OFFSET,
+                FoM x AV0), marker = kind (reference / novelty / stretch), colour = status
   text          who filled each cell (dataset / resize / selfplay / search), cells filled
                 only by new topologies, and how many cells each topology fills
   --overlap     also: cell-overlap@10 in z_ckt with the run's current checkpoint: mean
@@ -21,8 +22,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ucm_paths  # noqa: E402,F401
-import CORE_SpecTokens as st  # noqa: E402
-from CORE_Archive import Archive  # noqa: E402
+from CORE_Archive import METRICS, Archive  # noqa: E402
 
 
 def figures(arc: Archive, out: Path):
@@ -45,29 +45,49 @@ def figures(arc: Archive, out: Path):
         fig.tight_layout()
         fig.savefig(out / "coverage.png", dpi=150)
         plt.close(fig)
-    av_edges = [-np.inf] + st.EDGES["AV0_dB"] + [np.inf]
-    ugb_edges = [-np.inf] + st.EDGES["UGB"] + [np.inf]
-    seen = [[set() for _ in range(len(ugb_edges) - 1)] for _ in range(len(av_edges) - 1)]
-    for c in arc.cells:
-        for key, m in c["members"].items():
-            i = np.searchsorted(av_edges, m["AV0_dB"], side="right") - 1
-            j = np.searchsorted(ugb_edges, m["UGB"], side="right") - 1
-            seen[i][j].add(key)
-    grid = np.array([[len(s) for s in row] for row in seen])
-    fig, ax = plt.subplots(figsize=(6, 4.5))
-    im = ax.imshow(grid, origin="lower", cmap="viridis")
-    for i in range(grid.shape[0]):
-        for j in range(grid.shape[1]):
-            ax.text(j, i, grid[i, j], ha="center", va="center", color="white" if grid[i, j] < grid.max() / 2 else "black", fontsize=8)
-    ax.set_xticks(range(grid.shape[1]), ["<1M", "1-3M", "3-10M", "10-30M", "30-100M", ">100M"], fontsize=8)
-    ax.set_yticks(range(grid.shape[0]), ["<20", "20-40", "40-60", "60-80", "80-100", ">100"], fontsize=8)
-    ax.set_xlabel("UGB (Hz)")
-    ax.set_ylabel("AV0 (dB)")
-    ax.set_title("Topologi unik per sel AV0 x UGB")
-    fig.colorbar(im, ax=ax)
+    proj(arc, out, ("GBW", "OFFSET"))
+    proj(arc, out, ("FoM", "AV0_dB"))
+
+
+def proj(arc: Archive, out: Path, axes, cond=None):
+    """Cell targets of one condition projected on two metrics (oriented, larger = better),
+    marker = kind, colour = status: the 2D view of the 9-D CVT archive for the paper."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    cond = cond or {"vdd": 3.3, "cl": 10e-12, "rl": 0.0}
+    cells = arc.cells_of(cond)
+    if not cells:
+        return
+    i, j = (METRICS.index(a) for a in axes)
+    colour = {"full": "#c98417", "open": "#9aa7b8", "unreachable": "#22304a"}
+    fig, ax = plt.subplots(figsize=(6, 4.8))
+    for kind, mk in (("reference", "o"), ("novelty", "*"), ("stretch", "^")):
+        cs = [c for c in cells if c["kind"] == kind]
+        if cs:
+            ax.scatter([c["target"][i] for c in cs], [c["target"][j] for c in cs], marker=mk, s=46,
+                       c=[colour[arc.status(c)] for c in cs], edgecolors="white", linewidths=0.5, label=kind)
+    for status, col in colour.items():
+        ax.scatter([], [], c=col, label=status)
+    ax.set_xlabel(f"{axes[0]} (ternormalisasi, kanan = lebih baik)")
+    ax.set_ylabel(f"{axes[1]} (ternormalisasi, atas = lebih baik)")
+    ax.set_title(f"Sel CVT, VDD {cond['vdd']} V, CL {cond['cl'] * 1e12:g} pF: proyeksi {axes[0]} x {axes[1]}")
+    ax.legend(fontsize=7, loc="best")
     fig.tight_layout()
-    fig.savefig(out / "heatmap.png", dpi=150)
+    fig.savefig(out / f"cells_{axes[0]}_{axes[1]}.png", dpi=150)
     plt.close(fig)
+
+
+def per_condition(arc: Archive):
+    by = {}
+    for c in arc.cells:
+        r = by.setdefault(tuple(c["ckey"]), {"ref": 0, "ref_full": 0, "explore": 0, "explore_full": 0})
+        k = "ref" if c["kind"] == "reference" else "explore"
+        r[k] += 1
+        r[k + "_full"] += arc.status(c) == "full"
+    print("kondisi (vdd, cl, rl): sel referensi penuh / total | sel eksplorasi penuh / total")
+    for ck, r in sorted(by.items()):
+        print(f"  {ck}: {r['ref_full']}/{r['ref']} | {r['explore_full']}/{r['explore']}")
 
 
 def origins(arc: Archive):
@@ -118,7 +138,7 @@ def main() -> int:
     arc = Archive.load(args.run_dir / "archive.json")
     state = json.loads((args.run_dir / "state.json").read_text())
     cols = ["iter", "sims", "specs_passed", "resize_specs_passed", "mean_z", "new_topologies", "new_cells_filled",
-            "cells", "full", "nonempty", "unreachable", "dominated", "topologies"]
+            "new_novelty_cells", "cells", "full", "ref_full", "explore_cells", "unreachable", "topologies"]
     print(" ".join(f"{c:>13s}" for c in cols))
     for r in arc.history:
         print(" ".join(f"{str(r.get(c, '')):>13s}" for c in cols) + ("  gate:" + str(r["gate"]["accepted"]) if "gate" in r else ""))
@@ -127,6 +147,7 @@ def main() -> int:
     out.mkdir(exist_ok=True)
     figures(arc, out)
     origins(arc)
+    per_condition(arc)
     if args.overlap and state.get("current"):
         near, rand = overlap(arc, Path(state["current"]))
         print(f"cell-overlap@10 di z_ckt: tetangga {near:.3f} vs acak {rand:.3f}")

@@ -1,86 +1,116 @@
-"""Tests for CORE_Archive.  python tests/test_archive.py"""
+"""Tests for the CVT archive (CORE_Archive).  python tests/test_archive.py"""
 import random
 import sys
-import tempfile
 from pathlib import Path
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ucm_paths  # noqa: E402,F401
 import CORE_SpecTokens as st  # noqa: E402
-from CORE_Archive import Archive  # noqa: E402
+from CORE_Archive import METRICS, Archive, oriented  # noqa: E402
+
+C33 = {"vdd": 3.3, "cl": 1e-12, "rl": 0.0}
+C18 = {"vdd": 1.8, "cl": 1e-12, "rl": 0.0}
 
 
-def _pt(av0, ugb, p, pm=60.0):
-    return {"AV0_dB": av0, "UGB": ugb, "P_DISS": p, "PM": pm}
+def pt(av0=60.0, gbw=1e7, pm=60.0, off=1e-3, p=1e-3, sr=1e6, fom=100.0, cmrr=70.0, psrr=60.0):
+    return {"AV0_dB": av0, "GBW": gbw, "PM": pm, "CMRR": cmrr, "PSRR": psrr, "P_DISS": p,
+            "OFFSET": off, "SR": sr, "FoM": fom}
 
 
-def test_initial_grid_is_6x6x6():
-    assert len(Archive().cells) == 6 * 6 * 6
+def _pool(rng, n=120):
+    return [pt(av0=rng.uniform(20, 100), gbw=10 ** rng.uniform(5, 8), off=10 ** rng.uniform(-4, -1),
+               p=10 ** rng.uniform(-5, -2), sr=10 ** rng.uniform(5, 7), fom=10 ** rng.uniform(0, 3)) for _ in range(n)]
 
 
-def test_add_dedups_by_topology_and_rejects_unusable():
-    arc = Archive()
-    c1 = arc.add("k1", "s1", _pt(70, 1.2e7, 5e-4))
-    c2 = arc.add("k1", "s1", _pt(71, 1.3e7, 4e-4))
-    assert c1 == c2 and len(next(c for c in arc.cells if c["id"] == c1)["members"]) == 1
-    assert arc.add("k2", "s2", _pt(-5, 1e7, 1e-3)) is None
-    assert arc.add("k3", "s3", _pt(70, 1e7, 1e-3, pm=-10)) is None
-
-
-def test_split_keeps_every_member_and_grows_cells():
-    arc = Archive(n_split=10)
+def _archive(k=8):
     rng = random.Random(0)
-    for i in range(10):
-        arc.add(f"k{i}", "s", _pt(rng.uniform(61, 79), rng.uniform(1.1e7, 2.9e7), rng.uniform(3.1e-4, 9e-4)))
-    assert len(arc.cells) == 217
-    assert sum(len(c["members"]) for c in arc.cells) == 10
+    by = {st.condition_key(C33): _pool(rng), st.condition_key(C18): _pool(rng)}
+    conds = {st.condition_key(C33): C33, st.condition_key(C18): C18}
+    return Archive.from_points(by, conds, k, n_min=2, b_cell=2)
 
 
-def test_status_and_targets():
-    arc = Archive(n_min=2, b_cell=2)
-    arc.add("a", "s", _pt(70, 1.2e7, 5e-4))
-    arc.add("b", "s", _pt(72, 1.5e7, 6e-4))
-    assert arc.summary()["full"] == 1
-    targets = arc.sample_targets(8, random.Random(1))
-    assert targets and all(arc.status(c) == "open" for c in targets)
-    spec = arc.spec_of(targets[0])
-    assert spec["PM"] == {"min": 45.0}
-    empty = next(c for c in arc.cells if not c["members"] and c["lo"]["AV0_dB"] > 0.8)
-    arc.record_attempt(empty["id"], 300)
-    arc.record_attempt(empty["id"], 300)
-    assert arc.status(empty) in ("unreachable", "dominated")
+def test_reference_cells_per_condition():
+    arc = _archive()
+    assert len(arc.cells_of(C33)) == 8 and len(arc.cells_of(C18)) == 8
+    assert all(c["kind"] == "reference" and len(c["target"]) == len(METRICS) for c in arc.cells)
+
+
+def test_orientation_larger_is_better():
+    good, bad = oriented(pt(off=1e-4, p=1e-5)), oriented(pt(off=1e-1, p=1e-2))
+    i_off, i_p = METRICS.index("OFFSET"), METRICS.index("P_DISS")
+    assert good[i_off] > bad[i_off] and good[i_p] > bad[i_p]
+    assert oriented({"AV0_dB": 60.0})[METRICS.index("SR")] == -0.5   # unmeasured = worst
+
+
+def test_membership_needs_every_metric():
+    arc = Archive()
+    cell = arc._new_cell(C33, oriented(pt(gbw=1e8, off=1e-3)), "reference")
+    fast_bad_offset = pt(gbw=1e9, off=5e-2)
+    fast_good_offset = pt(gbw=1e9, off=5e-4)
+    assert arc.add("A", "seqA", fast_bad_offset, cond=C33, grow=False) == 0
+    assert arc.add("B", "seqB", fast_good_offset, cond=C33, grow=False) == 1
+    assert set(cell["members"]) == {"B"}
+    assert arc.add("C", "seqC", fast_good_offset, cond=C18, grow=False) == 0   # other condition
+    assert arc.add("D", "seqD", pt(gbw=1e9, off=5e-4, pm=30.0), cond=C33, grow=False) == 0  # PM < 45
 
 
 def test_spec_of_cell_is_met_by_its_members():
-    arc = Archive()
-    m = _pt(70, 1.2e7, 5e-4)
-    cid = arc.add("a", "s", m)
-    cell = next(c for c in arc.cells if c["id"] == cid)
-    spec = arc.spec_of(cell)
-    assert st.satisfies_bounds(st.spec_to_bounds(spec), m)
+    arc = _archive()
+    rng = random.Random(1)
+    for p in _pool(rng, 200):
+        arc.add(str(id(p)), "s", p, cond=C33, grow=False)
+    for c in arc.cells_of(C33):
+        spec = arc.spec_of(c)
+        assert spec["condition"] == C33 and spec["PM"]["min"] >= 45
+        for m in c["members"].values():
+            assert st.satisfies_bounds(st.spec_to_bounds(spec), m)
+        loose = arc.spec_of(c, rng, jitter=0.05)
+        for m, b in loose.items():
+            if m in st.DIRECTION and m != "PM":
+                key = st.DIRECTION[m]
+                assert (b[key] <= spec[m][key]) if key == "min" else (b[key] >= spec[m][key])
 
 
-def test_save_load_roundtrip():
-    arc = Archive()
-    arc.add("a", "s", _pt(70, 1.2e7, 5e-4))
-    with tempfile.TemporaryDirectory() as d:
-        arc.save(Path(d) / "a.json")
-        back = Archive.load(Path(d) / "a.json")
-    assert back.summary() == arc.summary()
+def test_novelty_and_stretch_grow_the_archive():
+    arc = _archive()
+    n0 = len(arc.cells)
+    arc.add("far", "s", pt(av0=119, gbw=1e9, off=1e-5, p=1e-6, sr=1e9, fom=9000, cmrr=119, psrr=119, pm=89),
+            cond=C33)
+    assert len(arc.cells) == n0 + 1 and arc.cells[-1]["kind"] == "novelty"
+    full = arc.cells_of(C33)[0]
+    full["members"] = {"a": pt(), "b": pt()}
+    added = arc.grow_stretch(random.Random(0), per_cell=2)
+    kids = [c for c in arc.cells if c["parent"] == full["id"]]
+    assert added >= 2 and len(kids) == 2
+    for k in kids:
+        assert np.all(np.array(k["target"]) >= np.array(full["target"]) - 1e-9)
+        assert np.any(np.array(k["target"]) > np.array(full["target"]))
+    arc.grow_stretch(random.Random(0))                               # a parent spawns once
+    assert len([c for c in arc.cells if c["parent"] == full["id"]]) == 2
 
 
-def test_one_topology_many_cells_and_donors():
-    arc = Archive()
-    a = arc.add("T", "seq", {"AV0_dB": 30.0, "UGB": 2e6, "PM": 60.0, "P_DISS": 5e-3}, {"M1": {"W": 1}}, 1e-5, "selfplay")
-    b = arc.add("T", "seq", {"AV0_dB": 90.0, "UGB": 2e6, "PM": 60.0, "P_DISS": 5e-3}, {"M1": {"W": 2}}, 2e-5, "resize")
-    assert a != b and set(arc.members_of("T")) == {a, b}
-    assert len(arc.topologies) == 1
-    rec = arc.frontier_records()[0]
-    assert len(rec["points"]) == 2 and all(not k.startswith("_") for p in rec["points"] for k in p["metrics"])
-    target = next(c for c in arc.cells if c["id"] not in (a, b) and arc._neighbours(c))
-    d = arc.donors(target, 3)
-    assert d and d[0]["key"] == "T" and d[0]["sizing"]["M1"]["W"] in (1, 2)
-    assert arc.members_of("T")[a]["_origin"] == "selfplay"
+def test_status_targets_and_frontier_records():
+    arc = _archive()
+    c = arc.cells_of(C33)[0]
+    for _ in range(arc.b_cell):
+        arc.record_attempt(c["id"], 100)
+    assert arc.status(c) == "unreachable"
+    targets = arc.sample_targets(4, random.Random(0))
+    assert c not in targets and len(targets) <= 4
+    arc.add("T", "seqT", pt(av0=119, gbw=1e9, off=1e-5, p=1e-6, sr=1e9, fom=9000, cmrr=119, psrr=119, pm=89),
+            {"M1": {"w": 1e-6}}, 1e-5, "selfplay", cond=C18)
+    recs = arc.frontier_records()
+    assert recs and all(r["condition"] == C18 for r in recs if r["circuit_id"] == "T")
+
+
+def test_save_load_roundtrip(tmp=Path("/tmp/ucm_test_archive.json")):
+    arc = _archive()
+    arc.save(tmp)
+    back = Archive.load(tmp)
+    assert back.summary() == arc.summary() and back.cells[0]["target"] == arc.cells[0]["target"]
+    tmp.unlink()
 
 
 if __name__ == "__main__":

@@ -7,12 +7,14 @@ Two axes of the encoding:
       live in one latent space, aligned in training by InfoNCE with a filter mask (CktGen).
 
     E_spec : [type] + one token per metric (metric id + Fourier MLP of the normalized bound,
-             or an ANY embedding) -> 2 blocks -> z. Bounds are continuous, so the spec cells of
-             the archive (CORE_Archive) can split without new tokens.
+             or an ANY embedding) + one token per condition key (VDD, CL, RL; spec v2)
+             -> 2 blocks -> z. Bounds are continuous, so the spec cells of the archive
+             (CORE_Archive) can split without new tokens.
     E_ckt  : bidirectional blocks over the bipartite sequence, masked-token head (UBM) -> mean-pool -> z
     G      : causal GPT (AnalogToBi layout); z -> n_prefix soft-prompt tokens in front
-    bin    : per-metric level head on z_ckt (CktGen classifier guidance)
-    value  : per-metric best normalized value reachable after sizing, from z_ckt
+    bin    : per-metric level head on (z_ckt, condition) (CktGen classifier guidance); what
+             a topology reaches depends on supply and load, z_ckt itself does not
+    value  : per-metric best normalized value reachable after sizing, from (z_ckt, condition)
     v_tok  : AlphaGo Zero value v(s, spec) in [0, 1] on G's hidden state of a partial
              sequence: the reward the finished topology is expected to get (UCM-Zero)
 
@@ -37,6 +39,7 @@ from CORE_Vocab import circuit_type_tokens, stoi, vocab_size  # noqa: E402  (Ana
 METRICS: List[str] = list(st.EDGES)          # global metric order (ids for E_spec)
 N_LEVELS = st.MAX_LEVEL + 1                    # levels incl. ANY, padded to the largest metric
 N_FOURIER = 6                                  # sin/cos frequencies of a normalized bound
+N_COND = len(st.COND_KEYS)                     # condition features (VDD, CL, RL)
 TYPE_INDEX: Dict[str, int] = {t: i for i, t in enumerate(circuit_type_tokens)}
 
 
@@ -98,14 +101,16 @@ class SCM(nn.Module):
         self.metric_emb = nn.Embedding(len(METRICS), spec_d)
         self.any_emb = nn.Parameter(torch.zeros(spec_d))
         self.value_mlp = nn.Sequential(nn.Linear(2 * N_FOURIER + 1, spec_d), nn.GELU(), nn.Linear(spec_d, spec_d))
+        self.cond_emb = nn.Embedding(N_COND, spec_d)
+        self.cond_mlp = nn.Sequential(nn.Linear(2 * N_FOURIER + 1, spec_d), nn.GELU(), nn.Linear(spec_d, spec_d))
         self.spec_type = nn.Linear(n_embd, spec_d)
         self.spec_cls = nn.Parameter(torch.zeros(spec_d))
         self.spec_blocks = nn.ModuleList(Block(spec_d, 4, dropout) for _ in range(spec_layers))
         self.spec_ln = nn.LayerNorm(spec_d)
         self.spec_to_z = nn.Linear(spec_d, d_z)
         # per-metric level head on z_ckt
-        self.bin_head = nn.Linear(d_z, len(METRICS) * N_LEVELS)
-        self.value_head = nn.Sequential(nn.Linear(d_z, 128), nn.GELU(), nn.Linear(128, len(METRICS)))
+        self.bin_head = nn.Linear(d_z + N_COND, len(METRICS) * N_LEVELS)
+        self.value_head = nn.Sequential(nn.Linear(d_z + N_COND, 128), nn.GELU(), nn.Linear(128, len(METRICS)))
         # G
         self.z_to_prefix = nn.Linear(d_z, n_prefix * n_embd)
         self.gen = nn.ModuleList(Block(n_embd, n_head, dropout) for _ in range(n_layer_g))
@@ -142,30 +147,37 @@ class SCM(nn.Module):
         return h, self.ckt_to_z(pooled)
 
     # ---- E_spec ---------------------------------------------------------------------------
-    def encode_spec(self, values, is_any, valid, type_ids):
+    @staticmethod
+    def _fourier(x):
+        k = (2.0 ** torch.arange(N_FOURIER, device=x.device)) * math.pi
+        ang = x[..., None] * k
+        return torch.cat([x[..., None], torch.sin(ang), torch.cos(ang)], -1)
+
+    def encode_spec(self, values, is_any, valid, type_ids, cond):
         """values (B,M) normalized bounds in METRICS order (CORE_SpecTokens.normalize),
         is_any (B,M) True where the metric is not requested, valid (B,M) True for metrics
-        that belong to the type. Returns z_spec (B,d_z)."""
+        that belong to the type, cond (B,N_COND) condition features
+        (CORE_SpecTokens.condition_features). Returns z_spec (B,d_z)."""
         B, M = values.shape
         metric_ids = torch.arange(M, device=values.device).expand(B, M)
-        k = (2.0 ** torch.arange(N_FOURIER, device=values.device)) * math.pi
-        ang = values[..., None] * k
-        feats = torch.cat([values[..., None], torch.sin(ang), torch.cos(ang)], -1)
-        val = torch.where(is_any[..., None], self.any_emb.expand(B, M, -1), self.value_mlp(feats))
+        val = torch.where(is_any[..., None], self.any_emb.expand(B, M, -1), self.value_mlp(self._fourier(values)))
         tok = self.metric_emb(metric_ids) + val
+        cond_ids = torch.arange(N_COND, device=values.device).expand(B, N_COND)
+        ctok = self.cond_emb(cond_ids) + self.cond_mlp(self._fourier(cond))
         head = torch.stack([self.spec_cls.expand(B, -1), self.spec_type(self.type_emb(type_ids))], 1)
-        x = torch.cat([head, tok], 1)
-        pad = torch.cat([torch.zeros(B, 2, dtype=torch.bool, device=values.device), ~valid], 1)
+        x = torch.cat([head, tok, ctok], 1)
+        pad = torch.cat([torch.zeros(B, 2, dtype=torch.bool, device=values.device), ~valid,
+                         torch.zeros(B, N_COND, dtype=torch.bool, device=values.device)], 1)
         for block in self.spec_blocks:
             x = block(x, causal=False, key_pad=pad)
         return self.spec_to_z(self.spec_ln(x[:, 0]))
 
-    def bin_logits(self, z):
-        return self.bin_head(z).view(-1, len(METRICS), N_LEVELS)
+    def bin_logits(self, z, cond):
+        return self.bin_head(torch.cat([z, cond], -1)).view(-1, len(METRICS), N_LEVELS)
 
-    def value(self, z):
-        """Predicted best normalized value per metric (B,M)."""
-        return self.value_head(z)
+    def value(self, z, cond):
+        """Predicted best normalized value per metric (B,M) under condition cond (B,N_COND)."""
+        return self.value_head(torch.cat([z, cond], -1))
 
     # ---- G --------------------------------------------------------------------------------
     def decode(self, idx, type_ids, z=None, return_value=False):
@@ -256,13 +268,18 @@ def _type_of(token_id: int) -> str:
 
 
 def bounds_tensor(bounds_list: List[Dict[str, Optional[float]]], circuit_type: str = "CIRCUIT_Opamp", device="cpu"):
-    """[{metric: raw bound or None}] -> (values (B,M) normalized, is_any (B,M), valid (B,M))."""
+    """[{metric: raw bound or None, "condition": {...}}] -> (values (B,M) normalized,
+    is_any (B,M), valid (B,M), cond (B,N_COND)); a missing condition is the default one."""
     allowed = set(st.TYPE_METRICS[circuit_type])
     values = torch.tensor([[st.normalize(m, b[m]) if b.get(m) is not None else 0.0 for m in METRICS]
                            for b in bounds_list], dtype=torch.float, device=device)
     is_any = torch.tensor([[b.get(m) is None for m in METRICS] for b in bounds_list], dtype=torch.bool, device=device)
     valid = torch.tensor([[m in allowed for m in METRICS]] * len(bounds_list), dtype=torch.bool, device=device)
-    return values, is_any, valid
+    return values, is_any, valid, cond_tensor([b.get("condition") for b in bounds_list], device)
+
+
+def cond_tensor(conds: List[Optional[Dict]], device="cpu"):
+    return torch.tensor([st.condition_features(c) for c in conds], dtype=torch.float, device=device)
 
 
 def count_parameters(model: nn.Module) -> int:

@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ucm_paths  # noqa: E402,F401
 import CORE_Resources as res  # noqa: E402
 import CORE_SpecTokens as st  # noqa: E402
+import CORE_Testbench as tb  # noqa: E402
 import MCTS_Inference_Grammar as M  # noqa: E402
 import SCM_Generate as gen  # noqa: E402
 from Models.SCM import TYPE_INDEX, bounds_tensor  # noqa: E402
@@ -52,6 +53,7 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
+    tb.install()
     res.limit_torch(threads=1, gpu_fraction=0.5)
     res.cap_parallel_sims(args.max_parallel)
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -70,12 +72,12 @@ def main() -> int:
         if t["spec_id"] in done:
             continue
         res.wait_for_ram(1.5)
-        M.set_spec(M.load_spec(args.iter_dir / "specs" / f"{t['spec_id']}.json"))
+        tb.apply_spec(json.loads((args.iter_dir / "specs" / f"{t['spec_id']}.json").read_text()))
         M._SCREEN_SCORES.clear()
         bounds = st.spec_to_bounds(t["spec"])
         with torch.no_grad():
-            vals, is_any, valid = bounds_tensor([bounds], device=device)
-            z = model.encode_spec(vals, is_any, valid, torch.tensor([TYPE_INDEX["CIRCUIT_Opamp"]], device=device))
+            vals, is_any, valid, cond = bounds_tensor([bounds], device=device)
+            z = model.encode_spec(vals, is_any, valid, torch.tensor([TYPE_INDEX["CIRCUIT_Opamp"]], device=device), cond)
         workdir = args.iter_dir / "work" / t["spec_id"]
         terminal = Terminal(harvester, workdir, args.sims_per_spec)
         rng = random.Random(args.seed * 100_003 + zlib.crc32(t["spec_id"].encode()))

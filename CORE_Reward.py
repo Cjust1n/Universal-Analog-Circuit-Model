@@ -15,13 +15,20 @@ from typing import Dict, Iterable, Optional
 import ucm_paths  # noqa: F401
 import CORE_SpecTokens as st
 import MCTS_Inference_Grammar as M
+import CORE_Testbench as tb
+
+tb.register_metrics()  # FoM in AnalogLite's spec scoring
 
 R_INVALID, R_NOT_WORKING = 0.0, 0.05
 
 
 def prepare_spec(spec: Dict) -> Dict:
-    """What MCTS_Inference_Grammar.load_spec does to a parsed spec, without a file."""
+    """What MCTS_Inference_Grammar.load_spec does to a parsed spec, without a file. A spec
+    v2 "condition" becomes AnalogLite's "load" (VDD is set by CORE_Testbench)."""
     spec = {k: (dict(v) if isinstance(v, dict) else v) for k, v in spec.items()}
+    cond = spec.pop("condition", None)
+    if cond:
+        spec["load"] = {"cl": float(cond.get("cl", M.DEFAULT_LOAD["cl"])), "rl": float(cond.get("rl", 0.0))}
     if "objectives" in spec:
         spec.update(spec.pop("objectives"))
         spec["priority_mode"] = True
@@ -31,7 +38,10 @@ def prepare_spec(spec: Dict) -> Dict:
 
 
 def bounds_to_spec(bounds: Dict[str, Optional[float]]) -> Dict:
-    return {m: {st.DIRECTION[m]: b} for m, b in bounds.items() if b is not None}
+    spec = {m: {st.DIRECTION[m]: b} for m, b in bounds.items() if b is not None and m != "condition"}
+    if bounds.get("condition"):
+        spec["condition"] = dict(bounds["condition"])
+    return spec
 
 
 def point_reward(metrics: Dict) -> float:
